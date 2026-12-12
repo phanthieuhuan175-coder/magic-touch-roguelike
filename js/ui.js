@@ -1,0 +1,541 @@
+import {
+  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, CARDS, RELICS, ENCHANTS
+} from './config.js';
+import { drawGesturePreview } from './gestures.js';
+import { availableBalloonSymbols } from './enemies.js';
+import { getSpellManaCost } from './spells.js';
+
+const SPELL_MAP = Object.fromEntries(SPELLS.map((s) => [s.id, s]));
+const SYM_MAP = Object.fromEntries([...REGULAR_SYMBOLS, TRAP_SYMBOL].map((s) => [s.id, s]));
+const CARD_MAP = Object.fromEntries(CARDS.map((c) => [c.id, c]));
+const RELIC_MAP = Object.fromEntries(RELICS.map((r) => [r.id, r]));
+const RARITY_LABEL = { common: 'Thường', rare: 'Hiếm', legendary: 'Huyền thoại' };
+
+export class UIController {
+  constructor(game) {
+    this.game = game;
+  }
+
+  bindUI() {
+    const g = this.game;
+    const $ = (id) => document.getElementById(id);
+    $('btn-play').onclick = () => { g.sfx.unlock(); g.startNewRun(); };
+    $('btn-continue').onclick = () => { g.sfx.unlock(); g.continueSavedRun(); };
+    $('btn-dock-wizard').onclick = () => { g.sfx.unlock(); this.openWizardModal(); };
+    $('btn-dock-spells').onclick = () => { g.sfx.unlock(); this.openSpellsModal(); };
+    $('btn-dock-settings').onclick = () => { g.sfx.unlock(); this.openSettings('general'); };
+    $('btn-close-settings').onclick = () => this.closeSettings();
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.onclick = () => this.renderSettingsTab(btn.dataset.tab);
+    });
+  }
+
+  enterTitle() {
+    const g = this.game;
+    g.state = 'TITLE';
+    g.run = null;
+    document.getElementById('title-overlay').classList.remove('hidden');
+    document.getElementById('hud-sub').classList.add('hidden');
+    document.getElementById('modal-overlay').classList.add('hidden');
+    document.getElementById('meta-best').textContent = `🏆 Kỷ lục: ${g.meta.highScore}`;
+    document.getElementById('btn-continue').classList.toggle('hidden', !localStorage.getItem('mt_run_v1'));
+    this.rebuildSpellBar();
+    this.updateHUD();
+  }
+
+  showModal(html) {
+    this.game.state = 'MODAL';
+    document.getElementById('modal-box').innerHTML = html;
+    document.getElementById('modal-overlay').classList.remove('hidden');
+  }
+
+  closeModal() {
+    document.getElementById('modal-overlay').classList.add('hidden');
+    this.game.state = this.game.prevState;
+    this.updateHUD();
+  }
+
+  // ==================== PHÁP SƯ & BUILD HIỆN TẠI ====================
+  openWizardModal() {
+    const g = this.game;
+    if (g.state !== 'MODAL') g.prevState = g.state;
+    if (g.prevState === 'PLAYING' && g.run) {
+      const wiz = WIZARDS.find((z) => z.id === g.run.wizardId) || WIZARDS[0];
+      const uniqueIds = [...new Set(g.run.cards)];
+      const cardsHtml = uniqueIds.length
+        ? uniqueIds.map((id) => {
+            const c = CARD_MAP[id];
+            if (!c) return '';
+            const lv = g.cardCount(id);
+            return `<div class="choice-card ${c.cat} rarity-${c.rarity}"><div class="choice-top"><span>${c.name}${lv > 1 ? ` (Lv.${lv})` : ''}</span><span class="choice-tag">${c.tag}</span></div><div class="choice-desc">${c.desc}</div></div>`;
+          }).join('')
+        : '<div class="choice-desc">Chưa có thẻ nâng cấp nào trong ván này.</div>';
+      const relicsHtml = g.run.relics.length
+        ? g.run.relics.map((id) => {
+            const rl = RELIC_MAP[id];
+            return rl ? `<div class="choice-card relic"><div class="choice-top"><span>${rl.icon} ${rl.name}</span></div><div class="choice-desc">${rl.desc}</div></div>` : '';
+          }).join('')
+        : '<div class="choice-desc">Chưa có cổ vật.</div>';
+
+      this.showModal(`
+        <div class="modal-head"><h3>🧙 ${wiz.name} (${g.run.relics.length} Cổ vật • ${g.run.cards.length} Thẻ)</h3><button id="m-close" class="icon-btn">✕</button></div>
+        <div class="choice-desc" style="margin-bottom:8px;">${wiz.desc}</div>
+        <div class="choice-list">${relicsHtml}${cardsHtml}</div>
+      `);
+      document.getElementById('m-close').onclick = () => this.closeModal();
+      return;
+    }
+
+    const renderWiz = () => {
+      this.showModal(`
+        <div class="modal-head"><h3>🧙 Chọn Pháp Sư</h3><button id="m-close" class="icon-btn">✕</button></div>
+        <div class="meta-row"><span>Vàng tích lũy</span><span>🪙 ${g.meta.gold}</span></div>
+        <div class="choice-list" id="wiz-modal-list"></div>
+      `);
+      document.getElementById('m-close').onclick = () => this.closeModal();
+      const list = document.getElementById('wiz-modal-list');
+      WIZARDS.forEach((w) => {
+        const unlocked = g.meta.unlockedWizards.includes(w.id);
+        const sel = g.meta.selectedWizard === w.id;
+        const btn = document.createElement('button');
+        btn.className = `choice-card ${sel ? 'selected' : ''}`;
+        btn.innerHTML = `<div class="choice-top"><span>${w.name}</span><span class="choice-tag">${unlocked ? (sel ? 'Đang chọn ✓' : 'Chọn') : `Mở khóa 🪙${w.cost}`}</span></div><div class="choice-desc">${w.desc}</div>`;
+        btn.onclick = () => {
+          if (unlocked) { g.meta.selectedWizard = w.id; g.saveMeta(); g.sfx.pop(3); renderWiz(); }
+          else if (g.meta.gold >= w.cost) { g.meta.gold -= w.cost; g.meta.unlockedWizards.push(w.id); g.meta.selectedWizard = w.id; g.saveMeta(); g.sfx.coin(); renderWiz(); }
+          else g.sfx.trap();
+        };
+        list.appendChild(btn);
+      });
+    };
+    renderWiz();
+  }
+
+  // ==================== 15 PHÉP THUẬT ====================
+  openSpellsModal() {
+    const g = this.game;
+    if (g.state !== 'MODAL') g.prevState = g.state;
+    const renderSp = () => {
+      const maxSlots = g.getMaxEquipSpells();
+      const eq = g.run ? g.run.equippedSpells : g.meta.equippedSpells;
+      this.showModal(`
+        <div class="modal-head"><h3>📖 15 Phép Thuật (${eq.length}/${maxSlots})</h3><button id="m-close" class="icon-btn">✕</button></div>
+        <div class="choice-desc" style="margin-bottom:8px;">Chạm để trang bị tối đa ${maxSlots} phép. Chấm trắng là điểm đặt tay vẽ 1 nét.</div>
+        <div class="loadout-grid" id="sp-modal-grid"></div>
+        <div class="choice-card risk" style="margin-top:8px;">
+          <div class="choice-top"><span>☠ Bẫy Đầu Lâu (L)</span><span class="choice-tag">Cấm vẽ</span></div>
+          <div class="choice-desc">Vẽ trúng L sẽ bị khóa tay 1 giây (trừ khi có Cổ vật Bùa Hộ Mệnh).</div>
+        </div>
+      `);
+      document.getElementById('m-close').onclick = () => { this.rebuildSpellBar(); this.closeModal(); };
+      const grid = document.getElementById('sp-modal-grid');
+      SPELLS.forEach((sp) => {
+        const isEq = eq.includes(sp.id);
+        const btn = document.createElement('button');
+        btn.className = `sp-pick ${isEq ? 'equipped' : ''}`;
+        const cv = document.createElement('canvas'); cv.width = 40; cv.height = 40;
+        drawGesturePreview(cv, g.recognizer, sp.id, sp.color);
+        btn.appendChild(cv);
+        btn.insertAdjacentHTML('beforeend', `<span>${sp.name} (${sp.sym})</span><small>${sp.mana}M • ${sp.group}</small>`);
+        btn.title = sp.desc;
+        btn.onclick = () => {
+          if (isEq) {
+            if (eq.length > 1) eq.splice(eq.indexOf(sp.id), 1);
+          } else {
+            if (eq.length >= maxSlots) eq.shift();
+            eq.push(sp.id);
+          }
+          if (!g.run) g.meta.equippedSpells = eq.slice(0, 3);
+          g.saveMeta(); g.sfx.pop(2); renderSp();
+        };
+        grid.appendChild(btn);
+      });
+    };
+    renderSp();
+  }
+
+  // ==================== CHỌN THẺ + REROLL + ĐỘ HIẾM ====================
+  openCardDraft(onDone = null) {
+    const g = this.game;
+    const r = g.run;
+    let freeRoll = g.hasRelic('loaded_dice');
+
+    const rollAndShow = () => {
+      const pool = CARDS.filter((c) => {
+        const cur = g.cardCount(c.id);
+        if (cur >= (c.maxStack || 1)) return false;
+        if (c.req && !g.hasCard(c.req)) return false;
+        return true;
+      });
+
+      if (!pool.length) {
+        if (onDone) onDone(); else g.proceedNextWave();
+        return;
+      }
+
+      // Trọng số theo độ hiếm (Thường 5, Hiếm 3, Huyền thoại 1.4) + ưu tiên Hỏa cho Pyro
+      const weighted = [];
+      for (const c of pool) {
+        let w = c.rarity === 'legendary' ? 2 : (c.rarity === 'rare' ? 4 : 6);
+        if (r.wizardId === 'pyro' && c.cat === 'fire') w += 3;
+        for (let k = 0; k < w; k++) weighted.push(c);
+      }
+
+      const picks = [];
+      let guard = 0;
+      while (picks.length < 3 && weighted.length && guard < 60) {
+        guard++;
+        const c = weighted[Math.floor(Math.random() * weighted.length)];
+        if (!picks.includes(c)) picks.push(c);
+      }
+
+      const rollCost = freeRoll ? 0 : (g.hasCard('black_market') ? 12 : 25);
+
+      this.showModal(`
+        <div class="modal-head"><h3>✨ Chọn 1 Thẻ Nâng Cấp</h3><span class="pill">🪙 ${r.gold}</span></div>
+        <div class="choice-list" id="draft-list"></div>
+        <div class="reroll-bar">
+          <button id="btn-reroll" class="btn btn-ghost" style="flex:1;">🎲 Đổi 3 thẻ khác (${rollCost === 0 ? 'MIỄN PHÍ' : `🪙 ${rollCost}`})</button>
+        </div>
+      `);
+
+      const list = document.getElementById('draft-list');
+      picks.forEach((c) => {
+        const nextLv = g.cardCount(c.id) + 1;
+        const lvTxt = (c.maxStack || 1) > 1 ? ` [Lv.${nextLv}/${c.maxStack}]` : '';
+        const btn = document.createElement('button');
+        btn.className = `choice-card ${c.cat} rarity-${c.rarity}`;
+        btn.innerHTML = `
+          <div class="choice-top">
+            <span>${c.name}${lvTxt}<span class="rarity-pill ${c.rarity}">${RARITY_LABEL[c.rarity]}</span></span>
+            <span class="choice-tag">${c.tag}</span>
+          </div>
+          <div class="choice-desc">${c.desc}</div>`;
+        btn.onclick = () => {
+          r.cards.push(c.id);
+          if (c.id === 'glass_cannon') { r.maxHp = 1; r.hp = 1; }
+          if (c.id === 'tower_guard') { r.maxHp += 1; r.hp += 1; }
+          g.sfx.coin();
+          if (onDone) onDone(); else g.proceedNextWave();
+        };
+        list.appendChild(btn);
+      });
+
+      document.getElementById('btn-reroll').onclick = () => {
+        if (rollCost === 0) {
+          freeRoll = false;
+          g.sfx.pop(4);
+          rollAndShow();
+        } else if (r.gold >= rollCost) {
+          r.gold -= rollCost;
+          g.sfx.pop(4);
+          rollAndShow();
+        } else {
+          g.sfx.trap();
+        }
+      };
+    };
+
+    rollAndShow();
+  }
+
+  openRelicModal(onDone = null) {
+    const g = this.game;
+    const r = g.run;
+    const avail = RELICS.filter((rl) => !r.relics.includes(rl.id));
+    if (!avail.length) {
+      if (onDone) onDone(); else g.enterPlaying();
+      return;
+    }
+
+    this.showModal(`<div class="modal-head"><h3>🏺 Chọn 1 Cổ Vật Hiếm</h3></div><div class="choice-list" id="relic-pick-list"></div>`);
+    const list = document.getElementById('relic-pick-list');
+    avail.sort(() => Math.random() - 0.5).slice(0, 3).forEach((rl) => {
+      const btn = document.createElement('button');
+      btn.className = 'choice-card relic rarity-legendary';
+      btn.innerHTML = `<div class="choice-top"><span>${rl.icon} ${rl.name}</span><span class="choice-tag">Cổ vật</span></div><div class="choice-desc">${rl.desc}</div>`;
+      btn.onclick = () => {
+        r.relics.push(rl.id);
+        // Sách Cấm Cổ Đại: tự động mở & thêm phép thứ 4
+        if (rl.id === 'forbidden_tome' && r.equippedSpells.length < 4) {
+          const extra = SPELLS.find((s) => !r.equippedSpells.includes(s.id));
+          if (extra) r.equippedSpells.push(extra.id);
+          this.rebuildSpellBar();
+        }
+        g.sfx.spell();
+        if (onDone) onDone(); else g.enterPlaying();
+      };
+      list.appendChild(btn);
+    });
+  }
+
+  openNodeSelection(nextWaveFn) {
+    const g = this.game;
+    this.showModal(`
+      <div class="modal-head"><h3>🧭 Chọn Nhánh Kế Tiếp</h3></div>
+      <div class="choice-list">
+        <button id="node-forge" class="choice-card arcane"><div class="choice-top"><span>⚒️ Lò Rèn Ký Hiệu</span><span class="choice-tag">Yểm bùa</span></div><div class="choice-desc">Yểm bùa nội tại vĩnh viễn lên 1 ký hiệu bóng bay.</div></button>
+        <button id="node-shop" class="choice-card relic"><div class="choice-top"><span>⛺ Trạm Nghỉ & Cửa Hàng</span><span class="choice-tag">🪙 ${g.run.gold}</span></div><div class="choice-desc">Dùng vàng hồi tim, mua thêm thẻ nâng cấp hoặc cổ vật.</div></button>
+        <button id="node-elite" class="choice-card risk"><div class="choice-top"><span>⚔️ Wave Tinh Anh (Elite)</span><span class="choice-tag">Thưởng Cổ vật</span></div><div class="choice-desc">Nhiều Elite mang skill dị — vượt qua nhận ngay 1 Cổ vật.</div></button>
+      </div>
+    `);
+    document.getElementById('node-forge').onclick = () => this.openForgeModal(nextWaveFn);
+    document.getElementById('node-shop').onclick = () => this.openShopModal(nextWaveFn);
+    document.getElementById('node-elite').onclick = () => { g.run.nextElite = true; nextWaveFn(); g.enterPlaying(); };
+  }
+
+  openForgeModal(nextWaveFn) {
+    const g = this.game;
+    const syms = availableBalloonSymbols(g);
+    const ench = ENCHANTS[Math.floor(Math.random() * ENCHANTS.length)];
+    this.showModal(`<div class="modal-head"><h3>⚒️ Lò Rèn: ${ench.name}</h3></div><div class="choice-desc" style="margin-bottom:8px;">${ench.desc}</div><div class="loadout-grid" id="forge-syms"></div>`);
+    const grid = document.getElementById('forge-syms');
+    syms.forEach((sid) => {
+      const s = SYM_MAP[sid];
+      const btn = document.createElement('button');
+      btn.className = 'sp-pick';
+      const cv = document.createElement('canvas'); cv.width = 36; cv.height = 36;
+      drawGesturePreview(cv, g.recognizer, sid, s.color);
+      btn.appendChild(cv);
+      btn.insertAdjacentHTML('beforeend', `<span>${s.name}</span>`);
+      btn.onclick = () => { g.run.enchants[sid] = ench.id; g.sfx.spell(); nextWaveFn(); g.enterPlaying(); };
+      grid.appendChild(btn);
+    });
+  }
+
+  openShopModal(nextWaveFn) {
+    const g = this.game;
+    const r = g.run;
+    const disc = g.hasCard('black_market') ? 0.7 : 1;
+    const pHp = Math.round(60 * disc), pCard = Math.round(80 * disc), pRelic = Math.round(120 * disc);
+
+    const renderShop = () => {
+      this.showModal(`
+        <div class="modal-head"><h3>⛺ Cửa Hàng${disc < 1 ? ' (-30%)' : ''}</h3><span class="pill">🪙 ${r.gold}</span></div>
+        <div class="choice-list">
+          <button id="shop-hp" class="choice-card fire"><div class="choice-top"><span>❤️ Hồi 1 Tim</span><span class="choice-tag">🪙 ${pHp}</span></div><div class="choice-desc">Hiện tại: ${r.hp}/${r.maxHp} tim.</div></button>
+          <button id="shop-card" class="choice-card arcane"><div class="choice-top"><span>✨ Mua 1 Lượt Chọn Thẻ</span><span class="choice-tag">🪙 ${pCard}</span></div><div class="choice-desc">Chọn 1 trong 3 thẻ Roguelike (có Reroll).</div></button>
+          <button id="shop-relic" class="choice-card relic"><div class="choice-top"><span>🏺 Mua 1 Cổ Vật Hiếm</span><span class="choice-tag">🪙 ${pRelic}</span></div><div class="choice-desc">Nhận 1 cổ vật chưa sở hữu.</div></button>
+          <button id="shop-leave" class="btn-pixel btn-primary">Tiếp tục Wave kế →</button>
+        </div>
+      `);
+      document.getElementById('shop-hp').onclick = () => { if (r.gold >= pHp && r.hp < r.maxHp) { r.gold -= pHp; r.hp++; g.sfx.coin(); renderShop(); } else g.sfx.trap(); };
+      document.getElementById('shop-card').onclick = () => { if (r.gold >= pCard) { r.gold -= pCard; g.sfx.coin(); this.openCardDraft(() => renderShop()); } else g.sfx.trap(); };
+      document.getElementById('shop-relic').onclick = () => { if (r.gold >= pRelic && r.relics.length < RELICS.length) { r.gold -= pRelic; g.sfx.coin(); this.openRelicModal(() => renderShop()); } else g.sfx.trap(); };
+      document.getElementById('shop-leave').onclick = () => { nextWaveFn(); g.enterPlaying(); };
+    };
+    renderShop();
+  }
+
+  onGameOver(isNewBest) {
+    const g = this.game;
+    const r = g.run;
+    this.showModal(`
+      <div class="modal-head"><h3>🏰 Tháp Đã Sụp Đổ</h3></div>
+      <div class="meta-row"><span>Wave ${r.wave}</span><span>Điểm: ${r.score}</span><span>🪙 +${r.gold}</span></div>
+      ${r.cheated ? '<div class="choice-desc" style="color:#ff8e99;margin-bottom:8px;">Chế độ Cheat đang bật — không lưu kỷ lục.</div>' : ''}
+      ${isNewBest ? '<div class="choice-desc" style="color:#fde047;margin-bottom:8px;">🏆 Kỷ lục mới!</div>' : ''}
+      <div class="choice-list">
+        <button id="go-retry" class="btn-pixel btn-primary">↻ CHƠI LẠI NGAY</button>
+        <button id="go-menu" class="btn btn-ghost">Về màn hình chính</button>
+      </div>
+    `);
+    document.getElementById('go-retry').onclick = () => g.startNewRun();
+    document.getElementById('go-menu').onclick = () => this.enterTitle();
+  }
+
+  // ==================== SETTINGS, CHEAT & DẠY NÉT ====================
+  openSettings(tab = 'general') {
+    const g = this.game;
+    if (g.state !== 'SETTINGS') g.prevState = g.state;
+    g.state = 'SETTINGS';
+    document.getElementById('settings-overlay').classList.remove('hidden');
+    this.renderSettingsTab(tab);
+  }
+
+  closeSettings() {
+    const g = this.game;
+    document.getElementById('settings-overlay').classList.add('hidden');
+    g.state = g.prevState;
+    this.rebuildSpellBar();
+    this.updateHUD();
+  }
+
+  renderSettingsTab(tab) {
+    const g = this.game;
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    const body = document.getElementById('settings-body');
+
+    if (tab === 'general') {
+      body.innerHTML = `
+        <div class="set-row"><label>Âm thanh 8-bit<small>Bật/tắt hiệu ứng chiptune</small></label><input type="checkbox" id="opt-sfx" ${g.settings.sfx ? 'checked' : ''} /></div>
+        <div class="set-row"><label>Rung phản hồi (Haptics)<small>Rung nhẹ khi nổ combo & tung phép</small></label><input type="checkbox" id="opt-haptics" ${g.settings.haptics ? 'checked' : ''} /></div>
+        <div class="set-row"><label>Làm chậm nhẹ khi đang vẽ<small>Giảm tốc độ rơi xuống 80% lúc kéo tay</small></label><input type="checkbox" id="opt-slowdraw" ${g.settings.drawSlowMo ? 'checked' : ''} /></div>
+        ${g.run && g.prevState === 'PLAYING' ? '<button id="opt-quit-run" class="btn btn-danger" style="width:100%;margin-top:6px;">Lưu & Về màn hình chờ</button>' : ''}
+      `;
+      document.getElementById('opt-sfx').onchange = (e) => { g.settings.sfx = e.target.checked; g.sfx.enabled = g.settings.sfx; g.saveSettings(); };
+      document.getElementById('opt-haptics').onchange = (e) => { g.settings.haptics = e.target.checked; g.saveSettings(); };
+      document.getElementById('opt-slowdraw').onchange = (e) => { g.settings.drawSlowMo = e.target.checked; g.saveSettings(); };
+      const quit = document.getElementById('opt-quit-run');
+      if (quit) quit.onclick = () => { g.saveRunState(); document.getElementById('settings-overlay').classList.add('hidden'); this.enterTitle(); };
+    } else if (tab === 'cheat') {
+      const c = g.settings.cheats;
+      body.innerHTML = `
+        <div class="set-row"><label>Không hồi chiêu Spell<small>No Cooldown cho mọi phép</small></label><input type="checkbox" id="ch-nocd" ${c.noCooldown ? 'checked' : ''} /></div>
+        <div class="set-row"><label>Vẽ kích hoạt mọi Spell (Free Cast)<small>Vẽ bất kỳ 1 trong 15 phép không cần điều kiện</small></label><input type="checkbox" id="ch-freecast" ${c.freeCastAll ? 'checked' : ''} /></div>
+        <div class="set-row"><label>Bất tử (God Mode)<small>Địch chạm đất tự bốc hơi, không mất tim</small></label><input type="checkbox" id="ch-god" ${c.godMode ? 'checked' : ''} /></div>
+        <div class="set-row"><label>Tốc độ game: <span id="ch-speed-val">${c.timeScale.toFixed(1)}x</span><small>0.5x → 2.5x</small></label><input type="range" id="ch-speed" min="0.5" max="2.5" step="0.1" value="${c.timeScale}" /></div>
+        <div class="cheat-grid">
+          <button id="ch-draft" class="btn btn-ghost">✨ Chọn Thẻ ngay</button>
+          <button id="ch-relic" class="btn btn-ghost">🏺 Chọn Cổ Vật</button>
+          <button id="ch-w1" class="btn btn-ghost">⏩ Nhảy Wave +1</button>
+          <button id="ch-boss" class="btn btn-amber">⚠ Gọi Boss ngay</button>
+          <button id="ch-gold" class="btn btn-ghost" style="grid-column:span 2;">🪙 +500 Vàng (kho & ván)</button>
+        </div>
+      `;
+      const onToggle = () => { if (g.isAnyCheatActive()) g.markCheated(); g.saveSettings(); this.rebuildSpellBar(); };
+      document.getElementById('ch-nocd').onchange = (e) => { c.noCooldown = e.target.checked; onToggle(); };
+      document.getElementById('ch-freecast').onchange = (e) => { c.freeCastAll = e.target.checked; onToggle(); };
+      document.getElementById('ch-god').onchange = (e) => { c.godMode = e.target.checked; onToggle(); };
+      document.getElementById('ch-speed').oninput = (e) => {
+        c.timeScale = parseFloat(e.target.value);
+        document.getElementById('ch-speed-val').textContent = `${c.timeScale.toFixed(1)}x`;
+        onToggle();
+      };
+      const requireRun = (fn) => {
+        if (!g.run) { g.sfx.trap(); return; }
+        g.markCheated();
+        document.getElementById('settings-overlay').classList.add('hidden');
+        fn();
+      };
+      document.getElementById('ch-draft').onclick = () => requireRun(() => this.openCardDraft(() => g.enterPlaying()));
+      document.getElementById('ch-relic').onclick = () => requireRun(() => this.openRelicModal(() => g.enterPlaying()));
+      document.getElementById('ch-w1').onclick = () => requireRun(() => { g.setupWave(g.run.wave + 1); g.enterPlaying(); });
+      document.getElementById('ch-boss').onclick = () => requireRun(() => {
+        const nextBoss = Math.ceil(g.run.wave / 5) * 5;
+        g.setupWave(nextBoss === g.run.wave ? nextBoss + 5 : nextBoss);
+        g.enterPlaying();
+      });
+      document.getElementById('ch-gold').onclick = () => {
+        g.meta.gold += 500; g.saveMeta();
+        if (g.run) { g.run.gold += 500; g.markCheated(); }
+        g.sfx.coin(); this.updateHUD();
+      };
+    } else if (tab === 'calibrate') {
+      const allSyms = [
+        ...REGULAR_SYMBOLS.map((s) => ({ id: s.id, label: `Bóng: ${s.name} (${s.label})` })),
+        { id: TRAP_SYMBOL.id, label: `Bẫy: ${TRAP_SYMBOL.name} (L)` },
+        ...SPELLS.map((s) => ({ id: s.id, label: `Phép: ${s.name} (${s.sym})` }))
+      ];
+      body.innerHTML = `
+        <select id="cal-select" style="width:100%;padding:8px;border-radius:8px;background:#111c31;color:#fff;border:1px solid #2b446e;">
+          ${allSyms.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}
+        </select>
+        <div class="choice-desc" style="margin-top:6px;">Vẽ 1 nét theo tay bạn vào khung dưới để lưu mẫu:</div>
+        <canvas id="cal-pad" class="calib-pad" width="320" height="165"></canvas>
+        <div class="btn-row">
+          <button id="cal-reset-one" class="btn btn-ghost">Khôi phục nét này</button>
+          <button id="cal-reset-all" class="btn btn-danger">Khôi phục tất cả</button>
+        </div>
+        <div id="cal-status" class="choice-desc" style="margin-top:6px;text-align:center;"></div>
+      `;
+      const sel = document.getElementById('cal-select');
+      const pad = document.getElementById('cal-pad');
+      const pctx = pad.getContext('2d');
+      const status = document.getElementById('cal-status');
+      const showCurrent = () => drawGesturePreview(pad, g.recognizer, sel.value, '#58a6ff');
+      sel.onchange = showCurrent; showCurrent();
+
+      let pts = [], down = false;
+      const gp = (e) => {
+        const rect = pad.getBoundingClientRect();
+        return { x: ((e.clientX - rect.left) / rect.width) * pad.width, y: ((e.clientY - rect.top) / rect.height) * pad.height };
+      };
+      pad.onpointerdown = (e) => { down = true; pts = [gp(e)]; pad.setPointerCapture(e.pointerId); pctx.clearRect(0, 0, pad.width, pad.height); };
+      pad.onpointermove = (e) => {
+        if (!down) return;
+        pts.push(gp(e));
+        pctx.clearRect(0, 0, pad.width, pad.height);
+        pctx.strokeStyle = '#e69d52'; pctx.lineWidth = 4; pctx.lineCap = 'round';
+        pctx.beginPath(); pts.forEach((p, i) => (i === 0 ? pctx.moveTo(p.x, p.y) : pctx.lineTo(p.x, p.y))); pctx.stroke();
+      };
+      pad.onpointerup = () => {
+        if (!down) return; down = false;
+        if (pts.length >= 4) { g.recognizer.saveCustom(sel.value, pts); g.sfx.coin(); status.textContent = '✓ Đã lưu mẫu vẽ tay!'; showCurrent(); }
+      };
+      document.getElementById('cal-reset-one').onclick = () => { g.recognizer.resetCustom(sel.value); status.textContent = 'Đã khôi phục nét này.'; showCurrent(); };
+      document.getElementById('cal-reset-all').onclick = () => { g.recognizer.resetCustom(null); status.textContent = 'Đã khôi phục toàn bộ.'; showCurrent(); };
+    }
+  }
+
+  // ==================== HUD & SPELL BAR ====================
+  rebuildSpellBar() {
+    const g = this.game;
+    const strip = document.getElementById('spell-strip');
+    strip.innerHTML = '';
+    const eqIds = g.run ? g.run.equippedSpells : g.meta.equippedSpells;
+    const list = g.settings.cheats.freeCastAll
+      ? SPELLS
+      : eqIds.map((id) => SPELL_MAP[id]).filter(Boolean);
+
+    strip.classList.toggle('many', list.length > 4);
+    for (const sp of list) {
+      const tile = document.createElement('div');
+      tile.className = 'spell-tile';
+      tile.dataset.spellId = sp.id;
+      const cv = document.createElement('canvas'); cv.width = 34; cv.height = 34;
+      drawGesturePreview(cv, g.recognizer, sp.id, sp.color);
+      tile.appendChild(cv);
+      tile.insertAdjacentHTML('beforeend', `<span class="sp-name">${sp.name}</span><span class="sp-cost">${sp.mana}M</span>`);
+      strip.appendChild(tile);
+    }
+  }
+
+  updateHUD() {
+    const g = this.game;
+    const r = g.run;
+    const strip = document.getElementById('spell-strip');
+
+    if (!r) {
+      const wiz = WIZARDS.find((z) => z.id === g.meta.selectedWizard) || WIZARDS[0];
+      document.getElementById('hud-hearts').textContent = '❤️'.repeat(wiz.hp);
+      document.getElementById('hud-wave').textContent = 'SẴN SÀNG';
+      document.getElementById('hud-score').textContent = `🏆 ${g.meta.highScore}`;
+      document.getElementById('hud-gold').textContent = `🪙 ${g.meta.gold}`;
+      document.getElementById('hud-cheat-badge').classList.toggle('hidden', !g.isAnyCheatActive());
+      strip.classList.remove('locked');
+      return;
+    }
+
+    document.getElementById('hud-hearts').textContent = '❤️'.repeat(Math.max(0, r.hp)) + '🖤'.repeat(Math.max(0, r.maxHp - r.hp));
+    document.getElementById('hud-wave').textContent = r.boss ? `WAVE ${r.wave} • BOSS` : `WAVE ${r.wave}`;
+    document.getElementById('hud-cheat-badge').classList.toggle('hidden', !r.cheated);
+    document.getElementById('hud-score').textContent = `SCORE: ${r.score}`;
+    document.getElementById('hud-gold').textContent = `🪙 ${r.gold}`;
+    document.getElementById('hud-combo').textContent = r.combo >= 2 ? `COMBO x${r.combo}` : '';
+    document.getElementById('mana-fill').style.width = `${Math.round(r.mana)}%`;
+    document.getElementById('mana-label').textContent = `MANA: ${Math.floor(r.mana)}/100`;
+
+    const rb = document.getElementById('relic-bar');
+    if (rb.childElementCount !== r.relics.length) {
+      rb.innerHTML = r.relics.map((id) => RELIC_MAP[id] ? `<span class="relic-chip" title="${RELIC_MAP[id].name}">${RELIC_MAP[id].icon}</span>` : '').join('');
+    }
+
+    const freeAll = g.settings.cheats.freeCastAll;
+    const noCd = freeAll || g.settings.cheats.noCooldown;
+    const locked = !freeAll && r.timers.spellLock > 0;
+    strip.classList.toggle('locked', locked);
+
+    document.querySelectorAll('#spell-strip .spell-tile').forEach((el) => {
+      const sp = SPELL_MAP[el.dataset.spellId];
+      if (!sp) return;
+      const cost = getSpellManaCost(g, sp);
+      const cd = noCd ? 0 : (r.cooldowns[sp.id] || 0);
+      const ready = freeAll || (!locked && r.mana >= cost && cd <= 0);
+      el.classList.toggle('free', freeAll);
+      el.classList.toggle('ready', !freeAll && ready);
+      el.querySelector('.sp-cost').textContent = freeAll ? 'FREE' : (locked ? '🔒' : (cd > 0 ? `${cd.toFixed(1)}s` : `${cost}M`));
+    });
+  }
+}
