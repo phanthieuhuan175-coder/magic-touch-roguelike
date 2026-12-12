@@ -1,3 +1,4 @@
+import { openCodexModal } from './codex.js';
 import {
   REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, CARDS, RELICS, ENCHANTS
 } from './config.js';
