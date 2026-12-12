@@ -585,3 +585,88 @@ html, body {
   border-color: #ef4444;
   filter: grayscale(0.6);
 }
+
+/* === BÍ KÍP (CODEX) === */
+.tabs.tabs-4 {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.tabs.tabs-4 .tab-btn {
+  padding: 7px 2px;
+  font-size: 10px;
+}
+
+.codex-sec {
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffd54f;
+  margin: 12px 0 6px;
+  letter-spacing: 0.3px;
+}
+.codex-sec:first-child { margin-top: 2px; }
+
+.codex-spell-row {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px;
+}
+
+.codex-rune {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  background: #080e1a;
+  border: 1px solid #2b446e;
+  border-radius: 8px;
+}
+
+.codex-spell-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.codex-equipped {
+  border-color: var(--amber) !important;
+  background: rgba(230, 157, 82, 0.14);
+}
+
+.codex-owned {
+  background: rgba(74, 222, 128, 0.22) !important;
+  color: #86efac !important;
+}
+
+.codex-meta-line {
+  font-size: 10px;
+  color: #93b4e0;
+  margin-top: 1px;
+}
+
+.codex-filters {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.codex-filters::-webkit-scrollbar { display: none; }
+
+.codex-chip {
+  flex: 0 0 auto;
+  background: #132038;
+  border: 1px solid #2b446e;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.codex-chip.active {
+  background: #213a66;
+  border-color: var(--river);
+  color: #fff;
+}
