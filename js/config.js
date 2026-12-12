@@ -1,3 +1,14 @@
+export const BALANCE = {
+  knightH: 54,        // Chiều cao lính thường (tăng từ 36 -> 54)
+  eliteH: 64,         // Chiều cao Lính Tinh Anh
+  itemH: 30,          // Rương & Bình thuốc
+  bossH: 82,          // Chiều cao Boss
+  wizardH: 76,        // Chiều cao Pháp sư
+  dragonHeadH: 72,    // Chiều cao đầu Rồng
+  bossBaseSpeed: 15,  // Tốc độ rơi Boss (tăng từ 8 -> 15)
+  bossPushback: 62    // Lực đẩy lùi Boss khi trúng 1 chuỗi niệm chú
+};
+
 export const REGULAR_SYMBOLS = [
   { id: 'h', name: 'Ngang', label: '—', minWave: 1, color: '#64b5f6' },
   { id: 'v', name: 'Dọc', label: '|', minWave: 1, color: '#81c784' },
@@ -19,7 +30,7 @@ export const TRAP_SYMBOL = {
 export const SPELLS = [
   // CÔNG PHÁ (5)
   { id: 'lightning', name: 'Lightning', sym: '⚡', group: 'Công phá', mana: 60, cd: 10, color: '#ffe066', desc: 'Giật sét quét sạch địch, mở rương & bình thuốc.' },
-  { id: 'dragon', name: 'Dragon', sym: 'W', group: 'Công phá', mana: 55, cd: 9, color: '#ff7043', desc: 'Rồng pixel bay ngang thiêu rụi địch & phá rương.' },
+  { id: 'dragon', name: 'Dragon', sym: 'W', group: 'Công phá', mana: 55, cd: 9, color: '#ff7043', desc: 'Rồng lửa khổng lồ uốn lượn 3 vòng thiêu rụi địch & Boss.' },
   { id: 'nuke', name: 'Balloon Nuke', sym: 'N', group: 'Công phá', mana: 65, cd: 11, color: '#ff5252', desc: 'Nổ sạch bóng hiện tại + bắn cầu lửa lên trời.' },
   { id: 'gunhat', name: 'Gun Hat', sym: '△', group: 'Công phá', mana: 45, cd: 9, color: '#ab87ff', desc: 'Mũ pháp sư tự bắn đạn phép liên tục trong 6 giây.' },
   { id: 'meteor', name: 'Meteor', sym: '★', group: 'Công phá', mana: 65, cd: 12, color: '#ff924c', desc: 'Gọi 9 thiên thạch nổ lan Hệ Hỏa & sát thương Boss.' },
@@ -45,37 +56,102 @@ export const WIZARDS = [
   { id: 'chaos', name: 'Hỗn Loạn', cost: 800, hp: 3, palette: { robe: '#7a3eb8', hat: '#4d227a', trim: '#ff7eb6' }, desc: 'Mỗi 10 giây tự động tung 1 phép ngẫu nhiên miễn phí.' }
 ];
 
+// 36 THẺ NÂNG CẤP (6 HỆ • PHÂN ĐỘ HIẾM • CỘNG DỒN CẤP)
 export const CARDS = [
-  // LÔI
-  { id: 'chain_bolt', name: 'Tia Sét Dây Chuyền', cat: 'lightning', tag: 'Lôi', desc: 'Phá 1 bóng có 30% giật sét phá thêm 1 bóng khác.' },
-  { id: 'storm_surge', name: 'Bão Lôi Ưu Tiên', cat: 'lightning', tag: 'Lôi+', req: 'chain_bolt', desc: 'Tia sét nhảy tối đa 3 bóng và ưu tiên địch thấp nhất.' },
-  // BĂNG
-  { id: 'frost_nova', name: 'Sương Giá Lan Tỏa', cat: 'ice', tag: 'Băng', desc: 'Phá bóng tỏa sương làm chậm địch lân cận 30%.' },
-  { id: 'shatter_ice', name: 'Mảnh Băng Vỡ Vụn', cat: 'ice', tag: 'Băng+', req: 'frost_nova', desc: 'Địch đang bị làm chậm vỡ bóng sẽ nổ mảnh băng sang bóng kế.' },
-  // HỎA
-  { id: 'ember_fall', name: 'Hỏa Táng Rơi Tự Do', cat: 'fire', tag: 'Hỏa', desc: 'Địch rơi chạm đất phát nổ đốt cháy 1 bóng gần nhất.' },
-  { id: 'inferno_ground', name: 'Biển Lửa Tàn Tro', cat: 'fire', tag: 'Hỏa+', req: 'ember_fall', desc: 'Đốt tối đa 3 bóng và để lại vệt lửa dưới đất trong 3s.' },
-  // MỰC / PHÁP SƯ
-  { id: 'swift_pulse', name: 'Nét Vẽ Chí Mạng', cat: 'ink', tag: 'Mực', desc: 'Vẽ cực nhanh (< 0.35s) tạo sóng đẩy lùi nhẹ toàn địch.' },
-  { id: 'double_ink', name: 'Bút Lông Nhân Đôi', cat: 'ink', tag: 'Mực', desc: '1 nét vẽ tính 2 lần sát thương (phá tức thì Bóng Băng).' },
-  { id: 'combo_ward', name: 'Bảo Hộ Chuỗi', cat: 'ink', tag: 'Mực', desc: 'Vẽ trượt 1 lần không bị đứt chuỗi Combo.' },
-  { id: 'flame_streak', name: 'Tự Hồi Tường Lửa', cat: 'ink', tag: 'Mực', desc: 'Phá 30 bóng liên tiếp không trượt sẽ tự dựng Tường Lửa.' },
-  // ĐÁNH ĐỔI
-  { id: 'dark_pact', name: 'Giao Kèo Bóng Tối', cat: 'risk', tag: 'Đánh đổi', desc: 'Xóa vĩnh viễn Z và O khỏi ván chơi, nhưng địch +1 bóng.' },
-  { id: 'glass_cannon', name: 'Khô Máu', cat: 'risk', tag: 'Đánh đổi', desc: 'Máu tối đa còn 1 tim; mọi nét chuẩn có 50% đẩy lùi toàn màn.' }
+  // HỆ LÔI (6)
+  { id: 'chain_bolt', name: 'Tia Sét Dây Chuyền', cat: 'lightning', tag: 'Lôi', rarity: 'common', maxStack: 3, desc: 'Phá bóng có +25% mỗi cấp giật sét sang 1 bóng khác.' },
+  { id: 'storm_surge', name: 'Bão Lôi Ưu Tiên', cat: 'lightning', tag: 'Lôi+', rarity: 'rare', req: 'chain_bolt', maxStack: 1, desc: 'Tia sét nhảy tối đa 3 bóng và ưu tiên kẻ địch thấp nhất.' },
+  { id: 'static_charge', name: 'Tĩnh Điện Tích Tụ', cat: 'lightning', tag: 'Lôi', rarity: 'common', maxStack: 2, desc: 'Cứ mỗi 5 nét vẽ chuẩn (Cấp 2: 4 nét) tự giật sét 1 bóng.' },
+  { id: 'overload', name: 'Quá Tải Ma Lực', cat: 'lightning', tag: 'Lôi', rarity: 'rare', maxStack: 2, desc: 'Tung phép bất kỳ hồi ngay +15 Mana mỗi cấp.' },
+  { id: 'thunder_retaliate', name: 'Lôi Phạt Phản Đòn', cat: 'lightning', tag: 'Lôi', rarity: 'rare', maxStack: 1, desc: 'Khi lâu đài mất tim, giật sét phá 50% bóng trên màn hình.' },
+  { id: 'arc_mastery', name: 'Thiên Lôi Phá Giáp', cat: 'lightning', tag: 'Lôi★', rarity: 'legendary', req: 'chain_bolt', maxStack: 1, desc: 'Sét dây chuyền gây 2 sát thương (phá tức thì Bóng Băng).' },
+
+  // HỆ BĂNG (6)
+  { id: 'frost_nova', name: 'Sương Giá Lan Tỏa', cat: 'ice', tag: 'Băng', rarity: 'common', maxStack: 2, desc: 'Phá bóng tỏa sương làm chậm địch xung quanh (35%/45%).' },
+  { id: 'shatter_ice', name: 'Mảnh Băng Vỡ Vụn', cat: 'ice', tag: 'Băng+', rarity: 'rare', req: 'frost_nova', maxStack: 1, desc: 'Địch đang bị làm chậm vỡ bóng sẽ nổ mảnh băng sang bóng kế.' },
+  { id: 'cryo_counter', name: 'Hàn Băng Hộ Tháp', cat: 'ice', tag: 'Băng', rarity: 'rare', maxStack: 1, desc: 'Khi mất tim, đóng băng cứng toàn bộ kẻ địch trong 4 giây.' },
+  { id: 'brittle_freeze', name: 'Vỡ Giòn Liên Hoàn', cat: 'ice', tag: 'Băng★', rarity: 'legendary', req: 'shatter_ice', maxStack: 1, desc: 'Bóng đang đóng băng vỡ sẽ nổ mảnh băng lan 2 lần liên tiếp.' },
+  { id: 'bitter_wind', name: 'Hàn Phong Bất Tận', cat: 'ice', tag: 'Băng', rarity: 'common', maxStack: 2, desc: 'Tăng +35% mỗi cấp thời gian làm chậm & đóng băng.' },
+  { id: 'permafrost', name: 'Băng Giá Đầu Trận', cat: 'ice', tag: 'Băng', rarity: 'rare', maxStack: 1, desc: 'Kẻ địch mới xuất hiện có 30% bị làm chậm sẵn trong 4 giây.' },
+
+  // HỆ HỎA (6)
+  { id: 'ember_fall', name: 'Hỏa Táng Rơi Tự Do', cat: 'fire', tag: 'Hỏa', rarity: 'common', maxStack: 2, desc: 'Địch rơi chạm đất phát nổ đốt cháy +1 bóng mỗi cấp.' },
+  { id: 'inferno_ground', name: 'Biển Lửa Tàn Tro', cat: 'fire', tag: 'Hỏa+', rarity: 'rare', req: 'ember_fall', maxStack: 1, desc: 'Đốt tối đa 3 bóng và để lại vệt lửa dưới đất trong 3.5 giây.' },
+  { id: 'tinder_spark', name: 'Mồi Lửa Ngầm', cat: 'fire', tag: 'Hỏa', rarity: 'common', maxStack: 3, desc: 'Bóng thường có +10% mỗi cấp biến thành Bóng Bom.' },
+  { id: 'phoenix_rebirth', name: 'Phượng Hoàng Tái Sinh', cat: 'fire', tag: 'Hỏa★', rarity: 'legendary', maxStack: 1, desc: 'Hồi sinh 1 lần với 2 tim và thiêu sạch màn hình khi cạn máu.' },
+  { id: 'burning_heart', name: 'Nhiệt Huyết Bùng Cháy', cat: 'fire', tag: 'Hỏa', rarity: 'rare', maxStack: 2, desc: 'Mỗi tim đã mất giúp tăng +20% điểm & Mana nhận được mỗi cấp.' },
+  { id: 'pyro_wall', name: 'Bức Tường Địa Ngục', cat: 'fire', tag: 'Hỏa', rarity: 'common', maxStack: 2, desc: 'Đầu mỗi Wave tự dựng sẵn +1 lớp Tường Lửa mỗi cấp.' },
+
+  // HỆ GIÓ / TRỌNG LỰC (6)
+  { id: 'headwind', name: 'Gió Ngược Tầng Thấp', cat: 'wind', tag: 'Gió', rarity: 'common', maxStack: 2, desc: 'Địch rơi chậm hơn 20% mỗi cấp khi xuống nửa dưới màn hình.' },
+  { id: 'mini_singularity', name: 'Hố Đen Mini', cat: 'wind', tag: 'Gió', rarity: 'rare', maxStack: 1, desc: 'Khi Combo từ 5 trở lên, nhẹ nhàng hút gom kẻ địch về giữa.' },
+  { id: 'heavy_impact', name: 'Trọng Kích Địa Chấn', cat: 'wind', tag: 'Gió', rarity: 'common', maxStack: 2, desc: 'Địch rơi chạm đất tạo sóng xung kích đẩy lùi địch khác lên.' },
+  { id: 'swift_pulse', name: 'Nét Vẽ Chí Mạng', cat: 'wind', tag: 'Gió', rarity: 'common', maxStack: 2, desc: 'Vẽ cực nhanh (< 0.35s) tạo sóng đẩy lùi nhẹ toàn bộ địch.' },
+  { id: 'updraft', name: 'Luồng Khí Bốc Lên', cat: 'wind', tag: 'Gió', rarity: 'rare', maxStack: 1, desc: 'Cứ mỗi 12 giây thổi luồng gió hất toàn bộ địch lên 45px.' },
+  { id: 'dragon_fury', name: 'Long Hồn Thức Tỉnh', cat: 'wind', tag: 'Gió★', rarity: 'legendary', maxStack: 1, desc: 'Rồng dài hơn, lượn lâu hơn và gây gấp đôi sát thương Boss.' },
+
+  // HỆ MỰC / PHÉP THUẬT / KINH TẾ (8)
+  { id: 'double_ink', name: 'Bút Lông Nhân Đôi', cat: 'arcane', tag: 'Mực', rarity: 'rare', maxStack: 1, desc: '1 nét vẽ tính 2 lần sát thương (phá tức thì Bóng Băng).' },
+  { id: 'combo_ward', name: 'Bảo Hộ Chuỗi', cat: 'arcane', tag: 'Mực', rarity: 'common', maxStack: 1, desc: 'Vẽ trượt 1 lần không bị đứt chuỗi Combo.' },
+  { id: 'flame_streak', name: 'Tự Hồi Tường Lửa', cat: 'arcane', tag: 'Mực', rarity: 'rare', maxStack: 1, desc: 'Phá 25 bóng liên tiếp không trượt sẽ tự dựng Tường Lửa.' },
+  { id: 'spell_echo', name: 'Vang Vọng Cổ Ngữ', cat: 'arcane', tag: 'Phép★', rarity: 'legendary', maxStack: 1, desc: '25% cơ hội phép vừa vẽ tự kích hoạt thêm 1 lần nữa sau 1.1s.' },
+  { id: 'archmage', name: 'Ma Đạo Sư Tinh Thông', cat: 'arcane', tag: 'Phép', rarity: 'common', maxStack: 2, desc: 'Giảm 15% mỗi cấp lượng Mana tiêu hao của mọi phép thuật.' },
+  { id: 'black_market', name: 'Thẻ Chợ Đen', cat: 'arcane', tag: 'Kinh tế', rarity: 'common', maxStack: 1, desc: 'Giảm 30% giá Cửa Hàng & giảm 50% phí Đổi Thẻ (Reroll).' },
+  { id: 'chest_tax', name: 'Thuế Kho Báu', cat: 'arcane', tag: 'Kinh tế', rarity: 'rare', maxStack: 1, desc: 'Rương báu tự động mở lấy vàng sau 2.5 giây mà không cần vẽ.' },
+  { id: 'mana_fountain', name: 'Suối Nguồn Ma Pháp', cat: 'arcane', tag: 'Phép', rarity: 'common', maxStack: 2, desc: 'Bình thuốc hồi thêm +25 Mana mỗi cấp và giảm thêm 3s hồi chiêu.' },
+
+  // NGUYỀN RỦA / ĐÁNH ĐỔI (4)
+  { id: 'dark_pact', name: 'Giao Kèo Bóng Tối', cat: 'risk', tag: 'Đánh đổi', rarity: 'rare', maxStack: 1, desc: 'Xóa vĩnh viễn Z và O khỏi ván chơi, nhưng địch +1 bóng.' },
+  { id: 'glass_cannon', name: 'Khô Máu Huyền Thoại', cat: 'risk', tag: 'Đánh đổi★', rarity: 'legendary', maxStack: 1, desc: 'Máu tối đa còn 1 tim; 50% đẩy lùi toàn màn mỗi nét chuẩn & x1.5 điểm.' },
+  { id: 'demon_deal', name: 'Thỏa Thuận Ác Quỷ', cat: 'risk', tag: 'Đánh đổi', rarity: 'rare', maxStack: 1, desc: 'Xóa sạch Bóng Bẫy Đầu Lâu khỏi ván, nhưng tốc độ địch +18%.' },
+  { id: 'tower_guard', name: 'Cận Vệ Pháo Đài', cat: 'risk', tag: 'Đánh đổi', rarity: 'common', maxStack: 2, desc: 'Tăng +1 tim tối đa & hồi ngay 1 tim, nhưng giảm 20% vàng nhận được.' }
 ];
 
+// 16 CỔ VẬT HIẾM
 export const RELICS = [
   { id: 'broken_hourglass', icon: '⏳', name: 'Đồng Hồ Cát Vỡ', desc: 'Tự làm chậm 3s khi địch rơi qua 80% chiều cao (CD 20s).' },
   { id: 'kaleidoscope', icon: '🔮', name: 'Kính Vạn Hoa', desc: 'Mỗi 15 bóng vỡ, mọi ký hiệu khó tự biến thành — hoặc | trong 4s.' },
   { id: 'greedy_quill', icon: '🪶', name: 'Bút Lông Tham Lam', desc: 'x2 vàng từ Rương báu, nhưng tốc độ rơi kẻ địch +15%.' },
-  { id: 'magic_magnet', icon: '🧲', name: 'Nam Châm Ma Thuật', desc: 'Hút các quả bóng có cùng ký hiệu xích lại gần nhau.' }
+  { id: 'magic_magnet', icon: '🧲', name: 'Nam Châm Ma Thuật', desc: 'Hút các quả bóng có cùng ký hiệu xích lại gần nhau.' },
+  { id: 'forbidden_tome', icon: '📕', name: 'Sách Cấm Cổ Đại', desc: 'Mở khóa thêm ô trang bị Phép thứ 4 ngay lập tức.' },
+  { id: 'amulet_ward', icon: '🧿', name: 'Bùa Hộ Mệnh', desc: 'Miễn nhiễm Bẫy Đầu Lâu — vẽ trúng L sẽ phá luôn nó không bị choáng.' },
+  { id: 'loaded_dice', icon: '🎲', name: 'Xúc Xắc Bịp', desc: 'Miễn phí 1 lần Đổi lại (Reroll) ở mỗi bảng chọn thẻ.' },
+  { id: 'soul_ring', icon: '💍', name: 'Nhẫn Hút Hồn', desc: 'Phá đủ 40 bóng sẽ hồi 1 tim (tối đa 1 lần mỗi 2 Wave).' },
+  { id: 'golden_pouch', icon: '💰', name: 'Túi Vàng Không Đáy', desc: 'Qua mỗi Wave nhận thêm 15% tiền lãi (tối đa +150🪙).' },
+  { id: 'mana_stone', icon: '💎', name: 'Đá Ma Thuật', desc: 'Tự động hồi 3 Mana mỗi giây trong suốt trận đấu.' },
+  { id: 'rune_lens', icon: '🔍', name: 'Kính Lúp Cổ Ngữ', desc: 'Bóng Tắc Kè đổi ký hiệu chậm gấp đôi (5 giây mới đổi).' },
+  { id: 'mirror_shard', icon: '🪞', name: 'Gương Phản Chiếu', desc: 'Ký hiệu cuối trong chuỗi niệm chú của Boss luôn biến thành nét ngang —.' },
+  { id: 'ancient_hat', icon: '🎩', name: 'Mũ Pháp Sư Cổ', desc: 'Đầu mỗi Wave tự động kích hoạt 1 phép ngẫu nhiên miễn phí.' },
+  { id: 'pocket_watch', icon: '⏱️', name: 'Đồng Hồ Bỏ Túi', desc: 'Giảm 25% thời gian hồi chiêu (Cooldown) của mọi phép.' },
+  { id: 'dragon_scale', icon: '🐉', name: 'Vảy Rồng Đỏ', desc: 'Mỗi kẻ địch bị hạ bằng phép Công phá rớt thêm +5 vàng.' },
+  { id: 'wind_chime', icon: '🎐', name: 'Chuông Gió Cổ', desc: 'Boss rơi chậm hơn 20% và bị đẩy lùi thêm +15px mỗi khi trúng chuỗi.' }
 ];
 
 export const ENCHANTS = [
   { id: 'mana', name: 'Tụ Ma Lực', desc: 'Mỗi lần vẽ ký hiệu này hồi ngay +15% Mana.' },
   { id: 'zap', name: 'Dẫn Sét', desc: 'Mỗi lần vẽ ký hiệu này bắn thêm 1 tia sét phụ.' },
   { id: 'slow', name: 'Hàn Khí', desc: 'Mỗi lần vẽ ký hiệu này làm chậm toàn địch 1.5s.' }
+];
+
+// 6 SKILL CHO LÍNH TINH ANH (MỖI CON 1 SKILL)
+export const ELITE_SKILLS = [
+  { id: 'inflator', icon: '🎈', name: 'Bơm Bóng', color: '#f472b6', desc: 'Mỗi 4s tự bơm thêm 1 bóng mới.' },
+  { id: 'berserk', icon: '⚡', name: 'Tăng Tốc', color: '#facc15', desc: 'Còn 1 bóng cuối sẽ rơi nhanh hơn 65%.' },
+  { id: 'mana_leech', icon: '🟣', name: 'Hút Mana', color: '#c084fc', desc: 'Hút 4 Mana/giây từ Pháp sư.' },
+  { id: 'scrambler', icon: '🌀', name: 'Đảo Ký Hiệu', color: '#38bdf8', desc: 'Vỡ 1 bóng sẽ đổi ký hiệu các bóng còn lại.' },
+  { id: 'aegis', icon: '🛡', name: 'Hào Quang', color: '#60a5fa', desc: 'Miễn nhiễm sét nhảy & nổ lan thụ động.' },
+  { id: 'smokescreen', icon: '🌫', name: 'Hỏa Mù', color: '#94a3b8', desc: 'Khi bị hạ sẽ tỏa mây che tầm nhìn 2.5s.' }
+];
+
+// 7 SKILL CHO BOSS (MỖI BOSS SỞ HỮU 3 SKILL)
+export const BOSS_SKILLS = [
+  { id: 'fog', icon: '☁', name: 'Mây Mù', color: '#a78bfa' },
+  { id: 'summon', icon: '⚔', name: 'Triệu Hồi', color: '#fb923c' },
+  { id: 'gravity', icon: '⬇', name: 'Bão Trọng Lực', color: '#e879f9' },
+  { id: 'trap_rain', icon: '☠', name: 'Mưa Bẫy', color: '#ff4d6d' },
+  { id: 'shuffle', icon: '🔀', name: 'Loạn Ký Hiệu', color: '#38bdf8' },
+  { id: 'spell_lock', icon: '🔒', name: 'Khóa Phép', color: '#f43f5e' },
+  { id: 'overload', icon: '⚡', name: 'Quá Tải Chuỗi', color: '#facc15' }
 ];
 
 export const DEFAULT_SETTINGS = {
