@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcane-touch-v4';
+const CACHE_NAME = 'arcane-touch-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/vfx.js',
   './js/spells.js',
   './js/enemies.js',
+  './js/codex.js',
   './js/ui.js',
   './js/game.js'
 ];
