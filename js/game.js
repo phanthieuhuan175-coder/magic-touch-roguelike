@@ -1464,18 +1464,16 @@ class ArcaneTouchGame {
 
       for (const en of r.enemies) this.drawEnemy(ctx, en);
 
-      for (const f of r.falling) {
-        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
-        const spr = f.kind === 'elite' ? this.sprites.eliteKnight : this.sprites.knight;
-        ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
-        ctx.restore();
-      }
+for (const f of r.falling) {
+  const key = f.kind === 'elite' ? 'elite_knight' : 'knight';
+  this.sprites.draw(ctx, this.sprites.getEntity(key), f.x, f.y, 34, { rot: f.rot });
+}
 
       if (r.boss) this.drawBoss(ctx, r.boss);
 
       for (const hz of r.hazards) {
         if (hz.delay && hz.delay > 0) continue;
-        if (hz.type === 'dragon') ctx.drawImage(this.sprites.dragon, hz.x - 28, hz.y - 14);
+if (hz.type === 'dragon') this.sprites.draw(ctx, this.sprites.getEntity('dragon'), hz.x, hz.y, 44);
         else if (hz.type === 'meteor') {
           ctx.fillStyle = '#ff924c'; ctx.beginPath(); ctx.arc(hz.x, hz.y, 10, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(hz.x, hz.y, 5, 0, Math.PI * 2); ctx.fill();
@@ -1658,21 +1656,22 @@ class ArcaneTouchGame {
     this.drawBrazier(ctx, 84, gy - 6, false);
     this.drawBrazier(ctx, w - 84, gy - 6, false);
 
-    // Pháp sư đứng trên bệ cầu (có hoạt ảnh thở & vung gậy)
+ // Pháp sư đứng trên bệ cầu (tự co giãn PNG + hoạt ảnh thở & nhún khi niệm phép)
     const wizObj = WIZARDS.find((z) => z.id === (this.run?.wizardId || this.meta.selectedWizard)) || WIZARDS[0];
     const casting = this.drawing || this.castAnim > 0;
     const spr = this.sprites.getWizard(wizObj, casting);
-    const bob = Math.sin(this.time * 3.8) * 1.4;
-    const wx = Math.round(w / 2 - spr.width / 2);
-    const wy = Math.round(gy - 6 - spr.height + bob);
-    ctx.drawImage(spr, wx, wy);
+    const breath = Math.sin(this.time * 3.8) * 0.03;
+    const sx = casting ? 1.06 : 1 - breath;
+    const sy = casting ? 0.95 : 1 + breath;
+    const wizH = 74;
+    this.sprites.draw(ctx, spr, w / 2, gy - 4, wizH, { anchor: 'bottom', scaleX: sx, scaleY: sy });
 
     // Hào quang viên ngọc đầu gậy phép
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const gx = wx + spr.width - 7;
-    const gyStaff = casting ? wy + 8 : wy + 22;
-    const rad = (casting ? 16 : 9) + Math.sin(this.time * 10) * 2;
+    const gx = w / 2 + 22;
+    const gyStaff = casting ? gy - 62 : gy - 50;
+    const rad = (casting ? 18 : 10) + Math.sin(this.time * 10) * 2;
     const glow = ctx.createRadialGradient(gx, gyStaff, 1, gx, gyStaff, rad);
     glow.addColorStop(0, 'rgba(180, 235, 255, 0.9)');
     glow.addColorStop(1, 'rgba(88, 166, 255, 0)');
@@ -1687,7 +1686,7 @@ class ArcaneTouchGame {
   }
 
   drawEnemy(ctx, en) {
-    if (en.frog > 0) { ctx.drawImage(this.sprites.frog, en.x - 10, en.y - 6); return; }
+if (en.frog > 0) { this.sprites.draw(ctx, this.sprites.getEntity('frog'), en.x, en.y, 26); return; }
 
     const n = en.balloons.length;
     const spread = Math.min(26, n > 1 ? 52 / (n - 1) : 0);
@@ -1732,11 +1731,9 @@ class ArcaneTouchGame {
       drawBalloonSymbol(ctx, this.recognizer, effSym, bx, by, rad, b.type === 'trap' ? '#ff4d6d' : '#0b1020');
     });
 
-    let spr = this.sprites.knight;
-    if (en.kind === 'elite') spr = this.sprites.eliteKnight;
-    else if (en.kind === 'chest') spr = this.sprites.chest;
-    else if (en.kind === 'potion') spr = this.sprites.potion;
-    ctx.drawImage(spr, Math.round(en.x - spr.width / 2), Math.round(en.y - spr.height / 2));
+const entKey = en.kind === 'elite' ? 'elite_knight' : (en.kind === 'chest' ? 'chest' : (en.kind === 'potion' ? 'potion' : 'knight'));
+const entH = en.kind === 'chest' || en.kind === 'potion' ? 26 : 36;
+this.sprites.draw(ctx, this.sprites.getEntity(entKey), en.x, en.y, entH);
 
     if (en.frozen > 0 || en.chilled > 0) {
       ctx.fillStyle = en.frozen > 0 ? 'rgba(128, 229, 255, 0.5)' : 'rgba(128, 229, 255, 0.25)';
@@ -1745,8 +1742,7 @@ class ArcaneTouchGame {
   }
 
   drawBoss(ctx, b) {
-    const spr = this.sprites.boss;
-    ctx.drawImage(spr, Math.round(b.x - spr.width / 2), Math.round(b.y - spr.height / 2));
+this.sprites.draw(ctx, this.sprites.getEntity('boss'), b.x, b.y, 76);
 
     const bw = 96;
     ctx.fillStyle = '#1e1b4b'; ctx.fillRect(b.x - bw / 2, b.y - 34, bw, 8);
