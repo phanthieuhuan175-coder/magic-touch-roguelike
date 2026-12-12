@@ -23,7 +23,7 @@ export class UIController {
     $('btn-play').onclick = () => { g.sfx.unlock(); g.startNewRun(); };
     $('btn-continue').onclick = () => { g.sfx.unlock(); g.continueSavedRun(); };
     $('btn-dock-wizard').onclick = () => { g.sfx.unlock(); this.openWizardModal(); };
-    $('btn-dock-spells').onclick = () => { g.sfx.unlock(); this.openSpellsModal(); };
+    $('btn-dock-spells').onclick = () => { g.sfx.unlock(); openCodexModal(g, 'spells'); };    
     $('btn-dock-settings').onclick = () => { g.sfx.unlock(); this.openSettings('general'); };
     $('btn-close-settings').onclick = () => this.closeSettings();
 
