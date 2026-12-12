@@ -9,98 +9,85 @@
   <title>Arcane Touch: Roguelike Spire</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css" />
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: #090f1d; }
+  </style>
+  <link rel="stylesheet" href="./style.css?v=2" />
 </head>
 <body>
   <div id="app">
-    <!-- HUD TRÊN CÙNG -->
-    <header id="hud" class="hidden">
-      <div class="hud-left">
-        <div id="hud-hearts" class="hearts"></div>
-        <div id="hud-wave" class="pill">Wave 1</div>
-        <div id="hud-cheat-badge" class="pill cheat-badge hidden">CHEAT</div>
+    <!-- CANVAS PHỦ 100% MÀN HÌNH -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD NỔI TRONG SUỐT PHÍA TRÊN -->
+    <header id="hud">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div id="hud-hearts" class="hearts">❤️❤️❤️</div>
+          <div id="hud-cheat-badge" class="pill cheat-badge hidden">CHEAT</div>
+        </div>
+        <div id="hud-wave" class="wave-banner">WAVE 1</div>
+        <div class="hud-right">
+          <div id="hud-score" class="score-text">0</div>
+          <div id="hud-gold" class="gold-text">🪙 0</div>
+        </div>
       </div>
-      <div class="hud-center">
-        <div id="hud-score">0</div>
-        <div id="hud-combo" class="combo-text"></div>
-      </div>
-      <div class="hud-right">
-        <div id="hud-gold" class="pill gold">🪙 0</div>
-        <button id="btn-grimoire" class="icon-btn" title="Sách phép">📖</button>
-        <button id="btn-settings" class="icon-btn" title="Cài đặt & Cheat">⚙️</button>
+
+      <div id="hud-sub" class="hud-sub hidden">
+        <div class="mana-wrap">
+          <div id="mana-fill" class="mana-fill"></div>
+          <span id="mana-label">MANA 0/100</span>
+        </div>
+        <div class="sub-right">
+          <div id="hud-combo" class="combo-text"></div>
+          <div id="relic-bar" class="relic-bar"></div>
+        </div>
       </div>
     </header>
 
-    <!-- THANH MANA & CỔ VẬT -->
-    <div id="sub-hud" class="hidden">
-      <div class="mana-wrap">
-        <div id="mana-fill" class="mana-fill"></div>
-        <span id="mana-label">MANA 0/100</span>
+    <!-- MENU CHỜ NỔI TRÊN BẦU TRỜI (KHÔNG CHE THÁP & PHÁP SƯ) -->
+    <div id="title-overlay">
+      <div class="title-head">
+        <div class="game-logo">ARCANE TOUCH</div>
+        <div class="game-sub">ROGUELIKE SPIRE</div>
+        <div id="meta-best" class="best-pill">🏆 Kỷ lục: 0</div>
       </div>
-      <div id="relic-bar" class="relic-bar"></div>
+      <div class="title-cta">
+        <button id="btn-continue" class="btn-pixel btn-amber hidden">▶ TIẾP TỤC VÁN DỞ</button>
+        <button id="btn-play" class="btn-pixel btn-primary">✦ CHƠI NGAY</button>
+      </div>
     </div>
 
-    <!-- KHUNG VẼ GAME -->
-    <main id="stage-wrap">
-      <canvas id="game-canvas"></canvas>
-
-      <!-- MÀN HÌNH CHÍNH -->
-      <div id="title-screen" class="overlay">
-        <div class="panel title-panel">
-          <div class="game-logo">ARCANE TOUCH</div>
-          <div class="game-sub">ROGUELIKE SPIRE • PIXEL HD-2D</div>
-
-          <div class="meta-row">
-            <span id="meta-gold">🪙 0</span>
-            <span id="meta-best">🏆 Kỷ lục: 0</span>
-          </div>
-
-          <div class="section-label">Chọn Pháp Sư</div>
-          <div id="wizard-list" class="wizard-grid"></div>
-
-          <div class="section-label">
-            Trang bị 3 Phép (<span id="equip-count">3</span>/3)
-            <span class="hint-small">• Cuộn để chọn trong 15 phép</span>
-          </div>
-          <div id="loadout-spells" class="loadout-grid"></div>
-
-          <div class="title-actions">
-            <button id="btn-continue" class="btn btn-amber hidden">▶ Tiếp tục ván dở</button>
-            <button id="btn-play" class="btn btn-primary">✦ Bắt đầu giữ tháp</button>
-            <div class="btn-row">
-              <button id="btn-title-grimoire" class="btn btn-ghost">📖 15 Phép & Nét vẽ</button>
-              <button id="btn-title-settings" class="btn btn-ghost">⚙️ Cài đặt / Cheat</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- MODAL CHUNG (DRAFT / NODE / SHOP / FORGE / RELIC / GAMEOVER) -->
-      <div id="modal-overlay" class="overlay hidden">
-        <div id="modal-box" class="panel modal-panel"></div>
-      </div>
-
-      <!-- MODAL CÀI ĐẶT & CHEAT MENU -->
-      <div id="settings-overlay" class="overlay hidden">
-        <div class="panel modal-panel settings-panel">
-          <div class="modal-head">
-            <h3>Cài đặt & Sandbox</h3>
-            <button id="btn-close-settings" class="icon-btn">✕</button>
-          </div>
-          <div class="tabs">
-            <button class="tab-btn active" data-tab="general">Cài đặt</button>
-            <button class="tab-btn" data-tab="cheat">Cheat Menu</button>
-            <button class="tab-btn" data-tab="calibrate">Dạy nét vẽ</button>
-          </div>
-          <div id="settings-body" class="settings-body"></div>
-        </div>
-      </div>
-    </main>
-
-    <!-- THANH NHẮC PHÉP CẠNH DƯỚI (VUỐT NGANG) -->
-    <footer id="spell-bar" class="hidden">
+    <!-- THANH PHÉP & 3 NÚT MENU NẰM GỌN TRÊN TƯỜNG THÀNH DƯỚI -->
+    <footer id="bottom-dock">
       <div id="spell-strip" class="spell-strip"></div>
+      <nav class="dock-nav">
+        <button id="btn-dock-wizard" class="dock-btn active-gold">🧙 PHÁP SƯ</button>
+        <button id="btn-dock-spells" class="dock-btn">📖 PHÉP THUẬT</button>
+        <button id="btn-dock-settings" class="dock-btn">⚙️ CÀI ĐẶT</button>
+      </nav>
     </footer>
+
+    <!-- POPUP CHUNG TRONG MÀN HÌNH CHƠI -->
+    <div id="modal-overlay" class="overlay hidden">
+      <div id="modal-box" class="panel"></div>
+    </div>
+
+    <!-- POPUP CÀI ĐẶT / CHEAT / DẠY NÉT -->
+    <div id="settings-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="modal-head">
+          <h3>⚙️ Cài đặt & Sandbox</h3>
+          <button id="btn-close-settings" class="icon-btn">✕</button>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="general">Cài đặt</button>
+          <button class="tab-btn" data-tab="cheat">Cheat Menu</button>
+          <button class="tab-btn" data-tab="calibrate">Dạy nét vẽ</button>
+        </div>
+        <div id="settings-body"></div>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="./js/game.js"></script>
