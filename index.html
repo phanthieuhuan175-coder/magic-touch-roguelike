@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Arcane Touch: Roguelike Spire</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- HUD TRÊN CÙNG -->
+    <header id="hud" class="hidden">
+      <div class="hud-left">
+        <div id="hud-hearts" class="hearts"></div>
+        <div id="hud-wave" class="pill">Wave 1</div>
+        <div id="hud-cheat-badge" class="pill cheat-badge hidden">CHEAT</div>
+      </div>
+      <div class="hud-center">
+        <div id="hud-score">0</div>
+        <div id="hud-combo" class="combo-text"></div>
+      </div>
+      <div class="hud-right">
+        <div id="hud-gold" class="pill gold">🪙 0</div>
+        <button id="btn-grimoire" class="icon-btn" title="Sách phép">📖</button>
+        <button id="btn-settings" class="icon-btn" title="Cài đặt & Cheat">⚙️</button>
+      </div>
+    </header>
+
+    <!-- THANH MANA & CỔ VẬT -->
+    <div id="sub-hud" class="hidden">
+      <div class="mana-wrap">
+        <div id="mana-fill" class="mana-fill"></div>
+        <span id="mana-label">MANA 0/100</span>
+      </div>
+      <div id="relic-bar" class="relic-bar"></div>
+    </div>
+
+    <!-- KHUNG VẼ GAME -->
+    <main id="stage-wrap">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- MÀN HÌNH CHÍNH -->
+      <div id="title-screen" class="overlay">
+        <div class="panel title-panel">
+          <div class="game-logo">ARCANE TOUCH</div>
+          <div class="game-sub">ROGUELIKE SPIRE • PIXEL HD-2D</div>
+
+          <div class="meta-row">
+            <span id="meta-gold">🪙 0</span>
+            <span id="meta-best">🏆 Kỷ lục: 0</span>
+          </div>
+
+          <div class="section-label">Chọn Pháp Sư</div>
+          <div id="wizard-list" class="wizard-grid"></div>
+
+          <div class="section-label">
+            Trang bị 3 Phép (<span id="equip-count">3</span>/3)
+            <span class="hint-small">• Cuộn để chọn trong 15 phép</span>
+          </div>
+          <div id="loadout-spells" class="loadout-grid"></div>
+
+          <div class="title-actions">
+            <button id="btn-continue" class="btn btn-amber hidden">▶ Tiếp tục ván dở</button>
+            <button id="btn-play" class="btn btn-primary">✦ Bắt đầu giữ tháp</button>
+            <div class="btn-row">
+              <button id="btn-title-grimoire" class="btn btn-ghost">📖 15 Phép & Nét vẽ</button>
+              <button id="btn-title-settings" class="btn btn-ghost">⚙️ Cài đặt / Cheat</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL CHUNG (DRAFT / NODE / SHOP / FORGE / RELIC / GAMEOVER) -->
+      <div id="modal-overlay" class="overlay hidden">
+        <div id="modal-box" class="panel modal-panel"></div>
+      </div>
+
+      <!-- MODAL CÀI ĐẶT & CHEAT MENU -->
+      <div id="settings-overlay" class="overlay hidden">
+        <div class="panel modal-panel settings-panel">
+          <div class="modal-head">
+            <h3>Cài đặt & Sandbox</h3>
+            <button id="btn-close-settings" class="icon-btn">✕</button>
+          </div>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="general">Cài đặt</button>
+            <button class="tab-btn" data-tab="cheat">Cheat Menu</button>
+            <button class="tab-btn" data-tab="calibrate">Dạy nét vẽ</button>
+          </div>
+          <div id="settings-body" class="settings-body"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- THANH NHẮC PHÉP CẠNH DƯỚI (VUỐT NGANG) -->
+    <footer id="spell-bar" class="hidden">
+      <div id="spell-strip" class="spell-strip"></div>
+    </footer>
+  </div>
+
+  <script type="module" src="./js/game.js"></script>
+</body>
+</html>
