@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcane-touch-v1';
+const CACHE_NAME = 'arcane-touch-v2';
 const ASSETS = [
   './',
   './index.html',
