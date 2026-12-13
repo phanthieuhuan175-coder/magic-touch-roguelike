@@ -245,6 +245,46 @@ export class SpriteBank {
     }
     ctx.restore();
   }
+  if (opts.anchor === 'bottom') {
+      ctx.drawImage(source, -drawW / 2, -drawH, drawW, drawH);
+    } else {
+      ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
+    }
+    ctx.restore();
+  }
+
+  // 👇 DÁN 2 HÀM MỚI VÀO ĐÂY 👇
+  getFlame(time) {
+    const frames = [this.ext.flame_1, this.ext.flame_2, this.ext.flame_3].filter(Boolean);
+    if (frames.length > 0) {
+      return frames[Math.floor(time * 9) % frames.length];
+    }
+    return this.ext.flame || null;
+  }
+
+  drawCover(ctx, img, w, h) {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return false;
+    const ir = img.naturalWidth / img.naturalHeight;
+    const cr = w / h;
+    let dw = w, dh = h, dx = 0, dy = 0;
+    if (ir > cr) {
+      dh = h;
+      dw = h * ir;
+      dx = (w - dw) / 2;
+    } else {
+      dw = w;
+      dh = w / ir;
+      dy = (h - dh) / 2;
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+    return true;
+  }
+} // <--- Dấu } này đóng class SpriteBank (giữ nguyên)
+
+export function drawBalloonSymbol(ctx, recognizer, symId, cx, cy, r, color = '#ffffff') {
 }
 
 export function drawBalloonSymbol(ctx, recognizer, symId, cx, cy, r, color = '#ffffff') {
