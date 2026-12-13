@@ -23,7 +23,7 @@ export class UIController {
     $('btn-play').onclick = () => { g.sfx.unlock(); g.startNewRun(); };
     $('btn-continue').onclick = () => { g.sfx.unlock(); g.continueSavedRun(); };
     $('btn-dock-wizard').onclick = () => { g.sfx.unlock(); this.openWizardModal(); };
-    $('btn-dock-spells').onclick = () => { g.sfx.unlock(); openCodexModal(g, 'spells'); };    
+    $('btn-dock-spells').onclick = () => { g.sfx.unlock(); openCodexModal(g, 'spells'); };
     $('btn-dock-settings').onclick = () => { g.sfx.unlock(); this.openSettings('general'); };
     $('btn-close-settings').onclick = () => this.closeSettings();
 
@@ -175,7 +175,6 @@ export class UIController {
         return;
       }
 
-      // Trọng số theo độ hiếm (Thường 5, Hiếm 3, Huyền thoại 1.4) + ưu tiên Hỏa cho Pyro
       const weighted = [];
       for (const c of pool) {
         let w = c.rarity === 'legendary' ? 2 : (c.rarity === 'rare' ? 4 : 6);
@@ -258,7 +257,6 @@ export class UIController {
       btn.innerHTML = `<div class="choice-top"><span>${rl.icon} ${rl.name}</span><span class="choice-tag">Cổ vật</span></div><div class="choice-desc">${rl.desc}</div>`;
       btn.onclick = () => {
         r.relics.push(rl.id);
-        // Sách Cấm Cổ Đại: tự động mở & thêm phép thứ 4
         if (rl.id === 'forbidden_tome' && r.equippedSpells.length < 4) {
           const extra = SPELLS.find((s) => !r.equippedSpells.includes(s.id));
           if (extra) r.equippedSpells.push(extra.id);
@@ -368,8 +366,9 @@ export class UIController {
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     const body = document.getElementById('settings-body');
 
-if (tab === 'general') {
+    if (tab === 'general') {
       const curBg = g.settings.background || 'auto';
+      const commitMs = Math.round((g.settings.kanjiCommitDelay || 0.42) * 1000);
       body.innerHTML = `
         <div class="set-row">
           <label>Bối cảnh (Background)<small>Tự động ẩn núi cũ khi chọn ảnh nền</small></label>
@@ -380,12 +379,21 @@ if (tab === 'general') {
         <div class="set-row"><label>Âm thanh 8-bit<small>Bật/tắt hiệu ứng chiptune</small></label><input type="checkbox" id="opt-sfx" ${g.settings.sfx ? 'checked' : ''} /></div>
         <div class="set-row"><label>Rung phản hồi (Haptics)<small>Rung nhẹ khi nổ combo & tung phép</small></label><input type="checkbox" id="opt-haptics" ${g.settings.haptics ? 'checked' : ''} /></div>
         <div class="set-row"><label>Làm chậm nhẹ khi đang vẽ<small>Giảm tốc độ rơi xuống 80% lúc kéo tay</small></label><input type="checkbox" id="opt-slowdraw" ${g.settings.drawSlowMo ? 'checked' : ''} /></div>
+        <div class="set-row">
+          <label>Chốt nét Hán tự: <span id="opt-kdelay-val">${commitMs}ms</span><small>Thời gian chờ sau khi nhấc tay lúc bật Nộ</small></label>
+          <input type="range" id="opt-kdelay" min="0.25" max="0.80" step="0.05" value="${g.settings.kanjiCommitDelay || 0.42}" />
+        </div>
         ${g.run && g.prevState === 'PLAYING' ? '<button id="opt-quit-run" class="btn btn-danger" style="width:100%;margin-top:6px;">Lưu & Về màn hình chờ</button>' : ''}
       `;
       document.getElementById('opt-bg').onchange = (e) => { g.settings.background = e.target.value; g.saveSettings(); };
       document.getElementById('opt-sfx').onchange = (e) => { g.settings.sfx = e.target.checked; g.sfx.enabled = g.settings.sfx; g.saveSettings(); };
       document.getElementById('opt-haptics').onchange = (e) => { g.settings.haptics = e.target.checked; g.saveSettings(); };
       document.getElementById('opt-slowdraw').onchange = (e) => { g.settings.drawSlowMo = e.target.checked; g.saveSettings(); };
+      document.getElementById('opt-kdelay').oninput = (e) => {
+        g.settings.kanjiCommitDelay = parseFloat(e.target.value);
+        document.getElementById('opt-kdelay-val').textContent = `${Math.round(g.settings.kanjiCommitDelay * 1000)}ms`;
+        g.saveSettings();
+      };
       const quit = document.getElementById('opt-quit-run');
       if (quit) quit.onclick = () => { g.saveRunState(); document.getElementById('settings-overlay').classList.add('hidden'); this.enterTitle(); };
     } else if (tab === 'cheat') {
@@ -396,6 +404,7 @@ if (tab === 'general') {
         <div class="set-row"><label>Bất tử (God Mode)<small>Địch chạm đất tự bốc hơi, không mất tim</small></label><input type="checkbox" id="ch-god" ${c.godMode ? 'checked' : ''} /></div>
         <div class="set-row"><label>Tốc độ game: <span id="ch-speed-val">${c.timeScale.toFixed(1)}x</span><small>0.5x → 2.5x</small></label><input type="range" id="ch-speed" min="0.5" max="2.5" step="0.1" value="${c.timeScale}" /></div>
         <div class="cheat-grid">
+          <button id="ch-rage" class="btn btn-amber" style="grid-column:span 2;">🔥 FULL NỘ (100%)</button>
           <button id="ch-draft" class="btn btn-ghost">✨ Chọn Thẻ ngay</button>
           <button id="ch-relic" class="btn btn-ghost">🏺 Chọn Cổ Vật</button>
           <button id="ch-w1" class="btn btn-ghost">⏩ Nhảy Wave +1</button>
@@ -418,6 +427,12 @@ if (tab === 'general') {
         document.getElementById('settings-overlay').classList.add('hidden');
         fn();
       };
+      document.getElementById('ch-rage').onclick = () => requireRun(() => {
+        g.run.rage = 100;
+        g.enterPlaying();
+        g.sfx.spell();
+        g.vfx.floatText(g.w / 2, g.groundY - 64, '🔥 FULL NỘ 100%!', '#fde047', 16);
+      });
       document.getElementById('ch-draft').onclick = () => requireRun(() => this.openCardDraft(() => g.enterPlaying()));
       document.getElementById('ch-relic').onclick = () => requireRun(() => this.openRelicModal(() => g.enterPlaying()));
       document.getElementById('ch-w1').onclick = () => requireRun(() => { g.setupWave(g.run.wave + 1); g.enterPlaying(); });
