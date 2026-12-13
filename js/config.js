@@ -6,8 +6,114 @@ export const BALANCE = {
   wizardH: 76,        // Chiều cao Pháp sư
   dragonHeadH: 72,    // Chiều cao đầu Rồng
   bossBaseSpeed: 15,  // Tốc độ rơi Boss (tăng từ 8 -> 15)
-  bossPushback: 62    // Lực đẩy lùi Boss khi trúng 1 chuỗi niệm chú
+  bossPushback: 62,   // Lực đẩy lùi Boss khi trúng 1 chuỗi niệm chú
+  // Hệ thống Thanh Nộ & Hán tự (Chặng 1)
+  ragePopBase: 2.2,       // % Nộ cơ bản mỗi bóng vỡ
+  rageComboScale: 0.12,   // Hệ số cộng thêm theo chuỗi Combo
+  rageHurtGain: 20,       // % Nộ cộng thẳng khi lâu đài mất máu
+  rageSlowDuration: 5.0,  // Thời gian Slow-mo thực (giây) để viết 2 chữ Hán
+  rageSlowScale: 0.14,    // Tốc độ thế giới trong lúc bật Nộ (14%)
+  rageRefundFail: 35      // % Nộ hoàn lại nếu hết giờ mà chưa ghép xong 2 chữ
 };
+
+export const RAGE_KANJI = [
+  { id: 'fire', char: '火', name: 'Hỏa', color: '#ff6b4a' },
+  { id: 'wood', char: '木', name: 'Mộc', color: '#4ade80' },
+  { id: 'sun', char: '日', name: 'Nhật', color: '#facc15' },
+  { id: 'king', char: '王', name: 'Vương', color: '#c084fc' },
+  { id: 'mountain', char: '山', name: 'Sơn', color: '#60a5fa' }
+];
+
+// 10 Tuyệt Kỹ không phân biệt thứ tự (key được sắp xếp alphabet theo id của 2 chữ)
+export const ULTIMATE_COMBOS = {
+  'fire+wood': {
+    id: 'jhin_stage',
+    pair: ['fire', 'wood'],
+    name: 'Sân Khấu Tử Thần',
+    shortName: 'Sân Khấu',
+    color: '#e879f9',
+    desc: '4 phát vuốt ngắm bắn xuyên 4 bóng; phát thứ 4 bung Hoa Lửa Tím nổ toàn vùng.'
+  },
+  'fire+sun': {
+    id: 'solar_flare',
+    pair: ['fire', 'sun'],
+    name: 'Thái Dương Hủy Diệt',
+    shortName: 'Thái Dương',
+    color: '#fb923c',
+    desc: 'Triệu hồi mặt trời thu nhỏ thiêu rụi bóng và nổ sóng xung kích đẩy lùi toàn bộ quái.'
+  },
+  'fire+king': {
+    id: 'malevolent_shrine',
+    pair: ['fire', 'king'],
+    name: 'Phục Ma Hỏa Ngục',
+    shortName: 'Hỏa Ngục',
+    color: '#ef4444',
+    desc: 'Mở Lãnh Địa 4s: mưa trảm lửa phá giáp Bóng Băng & ngắt niệm chú Boss.'
+  },
+  'fire+mountain': {
+    id: 'volcano_eruption',
+    pair: ['fire', 'mountain'],
+    name: 'Hỏa Sơn Phun Trào',
+    shortName: 'Hỏa Sơn',
+    color: '#f97316',
+    desc: 'Núi lửa phun dung nham & mưa thiên thạch đá nóng đập tan quái từ cả 2 chiều.'
+  },
+  'sun+wood': {
+    id: 'deep_forest',
+    pair: ['wood', 'sun'],
+    name: 'Thụ Giới Giáng Đản',
+    shortName: 'Thụ Giới',
+    color: '#84cc16',
+    desc: 'Dây leo ánh sáng trói giữ toàn bộ quái; nở hoa chuyển bóng phá được thành Vàng/Máu.'
+  },
+  'king+wood': {
+    id: 'senbonzakura',
+    pair: ['wood', 'king'],
+    name: 'Thiên Bản Anh',
+    shortName: 'Thiên Bản Anh',
+    color: '#f472b6',
+    desc: 'Bão nghìn cánh hoa hồng-vàng tự truy đuổi gọt sạch bóng (khắc chế Bóng Tắc Kè).'
+  },
+  'mountain+wood': {
+    id: 'ancient_golem',
+    pair: ['wood', 'mountain'],
+    name: 'Cổ Thụ Hộ Thành',
+    shortName: 'Cổ Thụ',
+    color: '#22c55e',
+    desc: 'Triệu hồi Golem Cổ Thụ 6s chắn tường thành, đấm bay quái và chặn sạch Bóng Bẫy L.'
+  },
+  'king+sun': {
+    id: 'gate_of_babylon',
+    pair: ['sun', 'king'],
+    name: 'Vương Khố Quang Tiễn',
+    shortName: 'Quang Tiễn',
+    color: '#fde047',
+    desc: 'Mở 7 cổng vàng bắn tên ánh sáng làm choáng địch và thổi bay Mây Mù / Hỏa Mù.'
+  },
+  'mountain+sun': {
+    id: 'eclipse_gravity',
+    pair: ['sun', 'mountain'],
+    name: 'Nhật Thực Trọng Lực',
+    shortName: 'Nhật Thực',
+    color: '#a855f7',
+    desc: 'Lõi nhật thực đen-vàng hút gom toàn bộ quái thành khối cầu rồi nén nổ tan xác.'
+  },
+  'king+mountain': {
+    id: 'planet_befall',
+    pair: ['king', 'mountain'],
+    name: 'Thiên Tinh Hóa Thạch',
+    shortName: 'Hóa Thạch',
+    color: '#eab308',
+    desc: 'Giáng thiên thạch Hoàng Kim hóa đá toàn màn 5s — vẽ 1 nét bất kỳ vỡ vụn cả chùm bóng.'
+  }
+};
+
+export function getUltimateCombo(idA, idB) {
+  if (!idA || !idB || idA === idB) return null;
+  const key = [idA, idB].sort().join('+');
+  return ULTIMATE_COMBOS[key] || null;
+}
+
 export const BACKGROUNDS = [
   { id: 'auto', name: 'Mặc định (Đổi theo Wave)', file: null },
   { id: 'eclipse', name: 'Nhật Thực (Eclipse)', file: 'bg_eclipse' },
@@ -15,6 +121,7 @@ export const BACKGROUNDS = [
   { id: 'california', name: 'Hoàng Hôn Tím California', file: 'bg_california' },
   { id: 'doomsday', name: 'Tận Thế (Doomsday)', file: 'bg_doomsday' }
 ];
+
 export const REGULAR_SYMBOLS = [
   { id: 'h', name: 'Ngang', label: '—', minWave: 1, color: '#64b5f6' },
   { id: 'v', name: 'Dọc', label: '|', minWave: 1, color: '#81c784' },
@@ -165,6 +272,7 @@ export const DEFAULT_SETTINGS = {
   haptics: true,
   drawSlowMo: true,
   background: 'auto',
+  kanjiCommitDelay: 0.42, // Ngưỡng tự chốt Hán tự sau khi nhấc tay (giây)
   cheats: {
     noCooldown: false,
     freeCastAll: false,
