@@ -1,6 +1,6 @@
 import { openCodexModal } from './codex.js';
 import {
-  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, CARDS, RELICS, ENCHANTS
+  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, CARDS, RELICS, ENCHANTS, BACKGROUNDS
 } from './config.js';
 import { drawGesturePreview } from './gestures.js';
 import { availableBalloonSymbols } from './enemies.js';
@@ -368,13 +368,21 @@ export class UIController {
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     const body = document.getElementById('settings-body');
 
-    if (tab === 'general') {
+if (tab === 'general') {
+      const curBg = g.settings.background || 'auto';
       body.innerHTML = `
+        <div class="set-row">
+          <label>Bối cảnh (Background)<small>Tự động ẩn núi cũ khi chọn ảnh nền</small></label>
+          <select id="opt-bg" style="max-width:155px;padding:6px;border-radius:7px;background:#182742;color:#fff;border:1px solid #355282;font-size:11px;font-weight:700;">
+            ${BACKGROUNDS.map((b) => `<option value="${b.id}" ${b.id === curBg ? 'selected' : ''}>${b.name}</option>`).join('')}
+          </select>
+        </div>
         <div class="set-row"><label>Âm thanh 8-bit<small>Bật/tắt hiệu ứng chiptune</small></label><input type="checkbox" id="opt-sfx" ${g.settings.sfx ? 'checked' : ''} /></div>
         <div class="set-row"><label>Rung phản hồi (Haptics)<small>Rung nhẹ khi nổ combo & tung phép</small></label><input type="checkbox" id="opt-haptics" ${g.settings.haptics ? 'checked' : ''} /></div>
         <div class="set-row"><label>Làm chậm nhẹ khi đang vẽ<small>Giảm tốc độ rơi xuống 80% lúc kéo tay</small></label><input type="checkbox" id="opt-slowdraw" ${g.settings.drawSlowMo ? 'checked' : ''} /></div>
         ${g.run && g.prevState === 'PLAYING' ? '<button id="opt-quit-run" class="btn btn-danger" style="width:100%;margin-top:6px;">Lưu & Về màn hình chờ</button>' : ''}
       `;
+      document.getElementById('opt-bg').onchange = (e) => { g.settings.background = e.target.value; g.saveSettings(); };
       document.getElementById('opt-sfx').onchange = (e) => { g.settings.sfx = e.target.checked; g.sfx.enabled = g.settings.sfx; g.saveSettings(); };
       document.getElementById('opt-haptics').onchange = (e) => { g.settings.haptics = e.target.checked; g.saveSettings(); };
       document.getElementById('opt-slowdraw').onchange = (e) => { g.settings.drawSlowMo = e.target.checked; g.saveSettings(); };
