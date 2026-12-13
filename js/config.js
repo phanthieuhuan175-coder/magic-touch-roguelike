@@ -8,7 +8,13 @@ export const BALANCE = {
   bossBaseSpeed: 15,  // Tốc độ rơi Boss (tăng từ 8 -> 15)
   bossPushback: 62    // Lực đẩy lùi Boss khi trúng 1 chuỗi niệm chú
 };
-
+export const BACKGROUNDS = [
+  { id: 'auto', name: 'Mặc định (Đổi theo Wave)', file: null },
+  { id: 'eclipse', name: 'Nhật Thực (Eclipse)', file: 'bg_eclipse' },
+  { id: 'bloodmoon', name: 'Nguyệt Thực (Blood Moon)', file: 'bg_bloodmoon' },
+  { id: 'california', name: 'Hoàng Hôn Tím California', file: 'bg_california' },
+  { id: 'doomsday', name: 'Tận Thế (Doomsday)', file: 'bg_doomsday' }
+];
 export const REGULAR_SYMBOLS = [
   { id: 'h', name: 'Ngang', label: '—', minWave: 1, color: '#64b5f6' },
   { id: 'v', name: 'Dọc', label: '|', minWave: 1, color: '#81c784' },
@@ -158,6 +164,7 @@ export const DEFAULT_SETTINGS = {
   sfx: true,
   haptics: true,
   drawSlowMo: true,
+  background: 'auto',
   cheats: {
     noCooldown: false,
     freeCastAll: false,
