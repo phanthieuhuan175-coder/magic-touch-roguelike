@@ -1,7 +1,8 @@
 import {
-  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, BALANCE, DEFAULT_SETTINGS, BACKGROUNDS
+  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, BALANCE, DEFAULT_SETTINGS, BACKGROUNDS,
+  RAGE_KANJI, getUltimateCombo
 } from './config.js';
-import { GestureRecognizer } from './gestures.js';
+import { GestureRecognizer, KanjiRecognizer } from './gestures.js';
 import { SpriteBank } from './sprites.js';
 import { SoundEngine } from './audio.js';
 import { VFXSystem } from './vfx.js';
@@ -18,12 +19,14 @@ const SAVE_SET_KEY = 'mt_settings_v1';
 
 const SPELL_MAP = Object.fromEntries(SPELLS.map((s) => [s.id, s]));
 const SYM_MAP = Object.fromEntries([...REGULAR_SYMBOLS, TRAP_SYMBOL].map((s) => [s.id, s]));
+const KANJI_MAP = Object.fromEntries(RAGE_KANJI.map((k) => [k.id, k]));
 
 class ArcaneTouchGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.ctx = this.canvas.getContext('2d');
     this.recognizer = new GestureRecognizer();
+    this.kanjiRecognizer = new KanjiRecognizer();
     this.sprites = new SpriteBank();
     this.sfx = new SoundEngine();
     this.vfx = new VFXSystem();
@@ -53,6 +56,13 @@ class ArcaneTouchGame {
     this.drawStart = 0;
     this.drawSlowTimer = 0;
     this.activePointer = null;
+
+    // Cảm ứng Nộ: Double-tap bầu trời & vùng bấm nút Ấn Ký / Hủy / Xóa nét
+    this.lastTapTime = 0;
+    this.lastTapPos = null;
+    this.rageBtnRect = null;
+    this.rageClearRect = null;
+    this.rageCancelRect = null;
 
     this.run = null;
     this.ui.bindUI();
@@ -84,6 +94,7 @@ class ArcaneTouchGame {
   loadSettings() {
     const s = this.loadJSON(SAVE_SET_KEY, DEFAULT_SETTINGS);
     s.cheats = { ...DEFAULT_SETTINGS.cheats, ...(s.cheats || {}) };
+    if (typeof s.kanjiCommitDelay !== 'number') s.kanjiCommitDelay = DEFAULT_SETTINGS.kanjiCommitDelay;
     return s;
   }
 
@@ -97,7 +108,7 @@ class ArcaneTouchGame {
     const r = this.run;
     const snap = {
       wave: r.wave, score: r.score, gold: r.gold, hp: r.hp, maxHp: r.maxHp,
-      mana: r.mana, wizardId: r.wizardId, equippedSpells: r.equippedSpells,
+      mana: r.mana, rage: r.rage, wizardId: r.wizardId, equippedSpells: r.equippedSpells,
       cards: r.cards, relics: r.relics, enchants: r.enchants,
       cheated: r.cheated, nextElite: r.nextElite, phoenixUsed: r.phoenixUsed,
       soulCount: r.soulCount, soulLastWave: r.soulLastWave
@@ -134,6 +145,7 @@ class ArcaneTouchGame {
     return {
       wave: base?.wave || 1, score: base?.score || 0, gold: base?.gold || 0,
       hp: base?.hp ?? wiz.hp, maxHp: base?.maxHp ?? wiz.hp, mana: base?.mana ?? 40,
+      rage: base?.rage ?? 0,
       wizardId: wiz.id, equippedSpells: base?.equippedSpells || [...this.meta.equippedSpells],
       cards: base?.cards || [], relics: base?.relics || [], enchants: base?.enchants || {},
       cheated: Boolean(base?.cheated || this.isAnyCheatActive()),
@@ -144,6 +156,22 @@ class ArcaneTouchGame {
 
       combo: 0, streak: 0, staticDraws: 0, missShieldUsed: false,
       kaleidoCount: 0, brokenHourglassCd: 0, chaosTimer: 10, updraftTimer: 12,
+
+      // Trạng thái Chế độ Nộ (Vẽ 2/3 Hán tự ngẫu nhiên)
+      rageMode: {
+        active: false,
+        timeLeft: 0,
+        maxTime: BALANCE.rageSlowDuration,
+        pool: [],
+        selected: [],
+        strokes: [],
+        currentStroke: [],
+        commitTimer: 0,
+        statusText: '',
+        statusColor: '#fde047',
+        statusTimer: 0
+      },
+      ultBanner: null,
 
       enemies: [], falling: [], hazards: [], boss: null,
       cooldowns: {},
@@ -186,12 +214,13 @@ class ArcaneTouchGame {
     r.enemies = []; r.falling = []; r.hazards = []; r.boss = null;
     r.waveSpawned = 0; r.waveClearDelay = 0; r.spawnTimer = 0.6;
     r.timers.bossGravity = 0; r.timers.spellLock = 0;
+    r.rageMode.active = false;
+    r.rageMode.strokes = [];
+    r.rageMode.currentStroke = [];
 
-    // Tường lửa đầu wave (Hỏa Pháp Sư + Thẻ Bức Tường Địa Ngục)
     const startWall = (r.wizardId === 'pyro' ? 1 : 0) + this.cardCount('pyro_wall');
     if (startWall > 0) r.fireWall = Math.max(r.fireWall, startWall);
 
-    // Cổ vật Mũ Pháp Sư Cổ: tự tung 1 phép ngẫu nhiên đầu wave
     if (this.hasRelic('ancient_hat')) {
       r.hazards.push({ type: 'echo', spellId: SPELLS[Math.floor(Math.random() * SPELLS.length)].id, delay: 0.9, life: 0.05 });
     }
@@ -209,6 +238,144 @@ class ArcaneTouchGame {
     this.ui.updateHUD();
   }
 
+  // ==================== HỆ THỐNG THANH NỘ & HÁN TỰ ($P) ====================
+  addRage(amount, silent = false) {
+    const r = this.run;
+    if (!r || r.rageMode.active) return;
+    const prev = r.rage;
+    r.rage = Math.min(100, r.rage + amount);
+    if (!silent && prev < 100 && r.rage >= 100) {
+      this.sfx.spell();
+      this.vibrate([18, 25, 25]);
+      this.vfx.addFlash('#f97316', 0.28);
+      this.vfx.floatText(this.w / 2, this.groundY - 64, '🔥 NỘ ĐẦY! NHẤN ĐÚP HOẶC CHẠM ẤN!', '#fde047', 13);
+    }
+  }
+
+  activateRageMode() {
+    const r = this.run;
+    if (!r || r.rage < 100 || r.rageMode.active) return;
+
+    // Chọn ngẫu nhiên 3 trong 5 Hán tự (Roguelike xoay bài)
+    const shuffled = [...RAGE_KANJI].sort(() => Math.random() - 0.5);
+    const rm = r.rageMode;
+    rm.active = true;
+    rm.maxTime = BALANCE.rageSlowDuration;
+    rm.timeLeft = rm.maxTime;
+    rm.pool = shuffled.slice(0, 3).map((k) => k.id);
+    rm.selected = [];
+    rm.strokes = [];
+    rm.currentStroke = [];
+    rm.commitTimer = 0;
+    rm.statusText = 'Vẽ Hán tự thứ 1 trong 3 chữ trên!';
+    rm.statusColor = '#fde047';
+    rm.statusTimer = 2.0;
+
+    this.drawing = false;
+    this.stroke = [];
+    this.activePointer = null;
+    this.sfx.spell();
+    this.vibrate([22, 20, 35]);
+    this.vfx.addFlash('#f97316', 0.35);
+    this.vfx.ring(this.w / 2, this.groundY - 40, 220, '#fb923c', 0.4);
+  }
+
+  cancelRageMode(refund = BALANCE.rageRefundFail, reason = 'Đã hủy Nộ') {
+    const r = this.run;
+    if (!r || !r.rageMode.active) return;
+    r.rageMode.active = false;
+    r.rageMode.strokes = [];
+    r.rageMode.currentStroke = [];
+    r.rageMode.commitTimer = 0;
+    r.rage = Math.min(100, refund);
+    this.drawing = false;
+    this.activePointer = null;
+    this.vfx.floatText(this.w / 2, this.h * 0.44, `${reason} (Hoàn ${Math.round(refund)}% Nộ)`, '#fca5a5', 13);
+  }
+
+  commitRageKanji() {
+    const r = this.run;
+    const rm = r?.rageMode;
+    if (!rm || !rm.active || rm.strokes.length === 0) return false;
+
+    const candidates = rm.pool.filter((id) => !rm.selected.includes(id));
+    const res = this.kanjiRecognizer.recognize(rm.strokes, candidates);
+    rm.strokes = [];
+    rm.commitTimer = 0;
+
+    if (!res) {
+      this.sfx.trap();
+      this.vibrate([20, 20]);
+      rm.statusText = '✕ Chưa nhận ra nét — Vẽ rõ hơn (2–4 nét)!';
+      rm.statusColor = '#ff8e99';
+      rm.statusTimer = 1.4;
+      return false;
+    }
+
+    const kObj = KANJI_MAP[res.id];
+    rm.selected.push(res.id);
+    this.castAnim = 0.35;
+    this.sfx.pop(rm.selected.length * 4);
+    this.vibrate(18);
+    this.vfx.burst(this.w / 2, this.h * 0.45, kObj.color, 18, 150);
+
+    if (rm.selected.length === 1) {
+      rm.statusText = `✓ Đã khắc ấn ${kObj.char} (${kObj.name}) — Vẽ chữ thứ 2!`;
+      rm.statusColor = kObj.color;
+      rm.statusTimer = 2.5;
+      return true;
+    }
+
+    if (rm.selected.length >= 2) {
+      this.triggerUltimatePlaceholder(rm.selected[0], rm.selected[1]);
+      return true;
+    }
+    return false;
+  }
+
+  // Placeholder cho Chặng 1: xác nhận đúng combo 1/10 Tuyệt Kỹ + hiệu ứng test
+  // (Sẽ thay bằng js/ultimates.js ở Chặng 2)
+  triggerUltimatePlaceholder(id1, id2) {
+    const r = this.run;
+    const rm = r.rageMode;
+    const combo = getUltimateCombo(id1, id2);
+    const k1 = KANJI_MAP[id1];
+    const k2 = KANJI_MAP[id2];
+
+    rm.active = false;
+    rm.strokes = [];
+    rm.currentStroke = [];
+    rm.commitTimer = 0;
+    r.rage = 0;
+    this.drawing = false;
+    this.activePointer = null;
+
+    if (!combo) return;
+
+    this.castAnim = 0.6;
+    this.sfx.explode();
+    this.sfx.spell();
+    this.vibrate([30, 20, 65]);
+    this.vfx.hitStop = 0.14;
+    this.vfx.addShake(16);
+    this.vfx.addFlash(combo.color, 0.55);
+    this.vfx.ring(this.w / 2, this.h * 0.42, 240, combo.color, 0.5);
+    this.vfx.burst(this.w / 2, this.h * 0.42, combo.color, 34, 230);
+
+    r.ultBanner = {
+      title: combo.name.toUpperCase(),
+      pairText: `${k1.char} (${k1.name}) + ${k2.char} (${k2.name})`,
+      desc: combo.desc,
+      color: combo.color,
+      timer: 2.8,
+      maxTimer: 2.8
+    };
+  }
+
+  hitRect(p, rect) {
+    return Boolean(rect && p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h);
+  }
+
   // ==================== CẢM ỨNG VẼ NÉT ====================
   bindCanvas() {
     const getPos = (e) => {
@@ -218,36 +385,118 @@ class ArcaneTouchGame {
         y: ((e.clientY - rect.top) / rect.height) * this.h
       };
     };
+
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.state !== 'PLAYING') return;
+      if (this.state !== 'PLAYING' || !this.run) return;
       this.sfx.unlock();
-      if (this.run.timers.stun > 0) return;
+      const pos = getPos(e);
+      const r = this.run;
+      const rm = r.rageMode;
+
+      // 1. Đang trong chế độ Nộ (vẽ đa nét $P)
+      if (rm.active) {
+        if (this.hitRect(pos, this.rageClearRect)) {
+          rm.strokes = [];
+          rm.currentStroke = [];
+          rm.commitTimer = 0;
+          rm.statusText = '↺ Đã xóa nét — Vẽ lại chữ này!';
+          rm.statusColor = '#93c5fd';
+          rm.statusTimer = 1.2;
+          this.sfx.pop(1);
+          return;
+        }
+        if (this.hitRect(pos, this.rageCancelRect)) {
+          this.cancelRageMode(BALANCE.rageRefundFail, 'Đã hủy Nộ');
+          return;
+        }
+        this.activePointer = e.pointerId;
+        this.canvas.setPointerCapture(e.pointerId);
+        this.drawing = true;
+        rm.commitTimer = 0; // Đang thêm nét mới -> tạm dừng đếm chốt chữ
+        rm.currentStroke = [pos];
+        return;
+      }
+
+      // 2. Nút ấn ký kích hoạt Nộ ngay trên tường đá
+      if (r.rage >= 100 && this.hitRect(pos, this.rageBtnRect)) {
+        this.activateRageMode();
+        return;
+      }
+
+      // 3. Chế độ vẽ 1 nét thường ($1)
+      if (r.timers.stun > 0) return;
       this.activePointer = e.pointerId;
       this.canvas.setPointerCapture(e.pointerId);
       this.drawing = true;
       this.drawStart = performance.now();
       this.drawSlowTimer = 0.6;
-      this.stroke = [getPos(e)];
+      this.stroke = [pos];
     });
+
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!this.drawing || e.pointerId !== this.activePointer) return;
+      if (!this.drawing || e.pointerId !== this.activePointer || !this.run) return;
       const p = getPos(e);
+      const rm = this.run.rageMode;
+
+      if (rm.active) {
+        const last = rm.currentStroke[rm.currentStroke.length - 1];
+        if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 4) rm.currentStroke.push(p);
+        return;
+      }
+
       const last = this.stroke[this.stroke.length - 1];
       if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 4) this.stroke.push(p);
     });
+
     const endStroke = (e) => {
       if (!this.drawing || e.pointerId !== this.activePointer) return;
-      this.drawing = false; this.activePointer = null;
+      this.drawing = false;
+      this.activePointer = null;
+      if (!this.run) return;
+
+      const rm = this.run.rageMode;
+      if (rm.active) {
+        if (rm.currentStroke.length >= 2) {
+          rm.strokes.push(rm.currentStroke);
+        }
+        rm.currentStroke = [];
+        if (rm.strokes.length > 0) {
+          rm.commitTimer = this.settings.kanjiCommitDelay || 0.42;
+        }
+        return;
+      }
+
       this.processStroke(this.stroke, (performance.now() - this.drawStart) / 1000);
       this.stroke = [];
     };
+
     this.canvas.addEventListener('pointerup', endStroke);
     this.canvas.addEventListener('pointercancel', endStroke);
   }
 
   processStroke(pts, dur) {
     const r = this.run;
-    if (!r || pts.length < 2) return;
+    if (!r || pts.length < 1) return;
+
+    // Kiểm tra nhấn đúp (Double-Tap) trên bầu trời để bật Nộ mà không làm đứt Combo
+    let strokeLen = 0;
+    for (let i = 1; i < pts.length; i++) {
+      strokeLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    }
+    if (strokeLen < 16) {
+      const now = performance.now();
+      const p0 = pts[0];
+      const nearPrev = this.lastTapPos && Math.hypot(p0.x - this.lastTapPos.x, p0.y - this.lastTapPos.y) < 48;
+      if (r.rage >= 100 && now - this.lastTapTime < 340 && nearPrev) {
+        this.lastTapTime = 0;
+        this.lastTapPos = null;
+        this.activateRageMode();
+      } else {
+        this.lastTapTime = now;
+        this.lastTapPos = p0;
+      }
+      return;
+    }
 
     const allowed = new Set(REGULAR_SYMBOLS.map((s) => s.id));
     if (r.enemies.some((en) => en.balloons.some((b) => b.type === 'trap'))) allowed.add(TRAP_SYMBOL.id);
@@ -269,7 +518,6 @@ class ArcaneTouchGame {
     }
 
     if (id === TRAP_SYMBOL.id) {
-      // Cổ vật Bùa Hộ Mệnh: miễn nhiễm và phá luôn bóng bẫy!
       if (this.hasRelic('amulet_ward')) {
         r.enemies.forEach((en) => {
           for (let i = en.balloons.length - 1; i >= 0; i--) {
@@ -312,7 +560,6 @@ class ArcaneTouchGame {
       r.streak += Math.max(1, hitCount);
       r.missShieldUsed = false;
 
-      // Thẻ Tĩnh Điện Tích Tụ
       const stLv = this.cardCount('static_charge');
       if (stLv > 0) {
         r.staticDraws++;
@@ -393,7 +640,6 @@ class ArcaneTouchGame {
     const b = en.balloons[idx];
     if (!b) return false;
 
-    // Elite Aegis: miễn nhiễm sát thương dây chuyền thụ động
     if (source === 'chain' && en.skill === 'aegis') {
       this.vfx.floatText(en.x, en.y - 48, '🛡 MIỄN NHIỄM', '#60a5fa', 10);
       return false;
@@ -412,21 +658,22 @@ class ArcaneTouchGame {
     const col = b.type === 'bomb' ? '#ff6b4a' : (b.type === 'ice' ? '#7dd3fc' : (SYM_MAP[b.sym]?.color || '#64b5f6'));
     this.vfx.burst(bx, by, col, 11, 125);
 
-    // Elite Scrambler: vỡ 1 bóng sẽ đổi ký hiệu các bóng còn lại
     if (en.skill === 'scrambler' && en.balloons.length > 0) {
       en.balloons.forEach((bl) => { if (bl.type !== 'trap') bl.sym = pickRandomSym(this); });
     }
 
-    // Tính điểm & Mana (Unicorn, Glass Cannon, Burning Heart, Midas)
     const missingHp = Math.max(0, r.maxHp - r.hp);
     const burnBonus = 1 + missingHp * this.cardCount('burning_heart') * 0.2;
     const scoreMult = (r.timers.unicorn > 0 && en.y < this.groundY * 0.62 ? 2 : 1) * (this.hasCard('glass_cannon') ? 1.5 : 1) * burnBonus;
     r.score += Math.round(10 * scoreMult);
     r.mana = Math.min(100, r.mana + (r.wizardId === 'chrono' ? 4.8 : 6) * (r.timers.midas > 0 ? 2 : 1) * burnBonus);
 
+    // Tích Thanh Nộ theo bóng vỡ & chuỗi Combo
+    const comboMult = 1 + Math.min(2.5, r.combo * BALANCE.rageComboScale);
+    this.addRage(BALANCE.ragePopBase * comboMult);
+
     if (r.timers.midas > 0) this.addGold(3 * (r.timers.unicorn > 0 && en.y < this.groundY * 0.62 ? 2 : 1), bx, by);
 
-    // Cổ vật Nhẫn Hút Hồn
     if (this.hasRelic('soul_ring')) {
       r.soulCount++;
       if (r.soulCount >= 40 && r.wave - r.soulLastWave >= 2 && r.hp < r.maxHp) {
@@ -435,7 +682,6 @@ class ArcaneTouchGame {
       }
     }
 
-    // Cổ vật Kính Vạn Hoa
     if (this.hasRelic('kaleidoscope')) {
       r.kaleidoCount++;
       if (r.kaleidoCount >= 15) {
@@ -452,7 +698,6 @@ class ArcaneTouchGame {
       this.chillRadius(bx, by, 105);
     }
 
-    // Vỡ dây chuyền Băng & Hệ Băng
     if (en.frozen > 0 && allowChain) {
       this.chainPopNearest(bx, by, this.hasCard('brittle_freeze') ? 2 : 1, '#80e5ff', true);
     }
@@ -463,7 +708,6 @@ class ArcaneTouchGame {
       }
     }
 
-    // Thẻ Hệ Lôi
     const chainLv = this.cardCount('chain_bolt');
     if (allowChain && chainLv > 0 && Math.random() < chainLv * 0.25) {
       const jumps = this.hasCard('storm_surge') ? 3 : 1;
@@ -510,7 +754,6 @@ class ArcaneTouchGame {
       return;
     }
 
-    // Elite Smokescreen: tỏa mây mù nhỏ khi bị hạ
     if (en.skill === 'smokescreen') {
       r.hazards.push({ type: 'fog', x: Math.max(40, en.x - 55), y: Math.max(90, en.y - 35), w: 110, h: 74, life: 2.5 });
     }
@@ -573,7 +816,7 @@ class ArcaneTouchGame {
     this.time += rawDt;
     if (this.castAnim > 0) this.castAnim = Math.max(0, this.castAnim - rawDt);
 
-this.emberTimer -= rawDt;
+    this.emberTimer -= rawDt;
     if (this.emberTimer <= 0) {
       this.emberTimer = 0.14;
       const hasCustomTower = Boolean(this.sprites.ext.tower);
@@ -595,11 +838,39 @@ this.emberTimer -= rawDt;
     }
 
     const r = this.run;
+    const rm = r.rageMode;
+
+    // Cập nhật banner Tuyệt Kỹ (Chặng 1)
+    if (r.ultBanner) {
+      r.ultBanner.timer -= rawDt;
+      if (r.ultBanner.timer <= 0) r.ultBanner = null;
+    }
+
+    // Cập nhật bộ đếm thời gian Slow-mo & tự chốt chữ Hán tự
+    if (rm.active) {
+      rm.timeLeft -= rawDt;
+      if (rm.statusTimer > 0) rm.statusTimer = Math.max(0, rm.statusTimer - rawDt);
+
+      if (!this.drawing && rm.commitTimer > 0 && rm.strokes.length > 0) {
+        rm.commitTimer -= rawDt;
+        if (rm.commitTimer <= 0) this.commitRageKanji();
+      }
+
+      if (rm.active && rm.timeLeft <= 0) {
+        // Nỗ lực chốt lần cuối nếu người chơi đang viết dở nét
+        if (rm.strokes.length > 0) this.commitRageKanji();
+        if (rm.active) this.cancelRageMode(BALANCE.rageRefundFail, '⏱ Hết giờ Nộ!');
+      }
+    }
+
     let drawScale = 1;
-    if (this.drawing && this.settings.drawSlowMo && this.drawSlowTimer > 0) {
+    if (rm.active) {
+      drawScale = BALANCE.rageSlowScale;
+    } else if (this.drawing && this.settings.drawSlowMo && this.drawSlowTimer > 0) {
       this.drawSlowTimer -= rawDt;
       drawScale = 0.8;
     }
+
     const dt = rawDt * (this.settings.cheats.timeScale || 1) * drawScale;
     this.vfx.update(rawDt);
 
@@ -607,16 +878,13 @@ this.emberTimer -= rawDt;
     for (const k of Object.keys(r.timers)) if (r.timers[k] > 0) r.timers[k] = Math.max(0, r.timers[k] - dt);
     if (r.brokenHourglassCd > 0) r.brokenHourglassCd = Math.max(0, r.brokenHourglassCd - rawDt);
 
-    // Cổ vật Đá Ma Thuật (+3 Mana/s)
     if (this.hasRelic('mana_stone')) r.mana = Math.min(100, r.mana + 3 * dt);
 
-    // Thẻ Luồng Khí Bốc Lên (hất địch mỗi 12s)
     if (this.hasCard('updraft')) {
       r.updraftTimer -= dt;
       if (r.updraftTimer <= 0) { r.updraftTimer = 12; this.pushAllEnemiesUp(45, '#5eead4'); }
     }
 
-    // Pháp sư Hỗn Loạn
     if (r.wizardId === 'chaos') {
       r.chaosTimer -= dt;
       if (r.chaosTimer <= 0) {
@@ -625,7 +893,6 @@ this.emberTimer -= rawDt;
       }
     }
 
-    // Gun Hat
     if (r.timers.gunhat > 0) {
       r.timers.gunhatShot -= dt;
       if (r.timers.gunhatShot <= 0) {
@@ -634,7 +901,6 @@ this.emberTimer -= rawDt;
       }
     }
 
-    // Spawn Wave
     if (!r.boss && r.waveSpawned < r.waveQuota) {
       r.spawnTimer -= dt;
       if (r.spawnTimer <= 0) {
@@ -648,7 +914,6 @@ this.emberTimer -= rawDt;
     updateEnemies(this, dt);
     updateHazards(this, dt);
 
-    // Địch rơi tự do
     const emberLv = this.cardCount('ember_fall');
     const impactLv = this.cardCount('heavy_impact');
     for (let i = r.falling.length - 1; i >= 0; i--) {
@@ -681,7 +946,10 @@ this.emberTimer -= rawDt;
     this.vfx.addShake(14); this.vfx.addFlash('#ff4d6d', 0.45);
     this.pushAllEnemiesUp(75, '#ff4d6d');
 
-    // Thẻ Phản đòn khi mất tim (Hàn Băng / Lôi Phạt)
+    // Mất tim cộng thẳng +20% Nộ (cảm giác dồn chân tường lật kèo)
+    this.addRage(BALANCE.rageHurtGain);
+    this.vfx.floatText(this.w / 2, this.groundY - 76, `🔥 +${BALANCE.rageHurtGain}% NỘ!`, '#fb923c', 14);
+
     if (this.hasCard('cryo_counter')) {
       const dur = 4.0 * (1 + this.cardCount('bitter_wind') * 0.35);
       r.enemies.forEach((en) => { en.frozen = Math.max(en.frozen, dur); });
@@ -693,7 +961,6 @@ this.emberTimer -= rawDt;
     }
 
     if (r.hp <= 0) {
-      // Thẻ Phượng Hoàng Tái Sinh
       if (this.hasCard('phoenix_rebirth') && !r.phoenixUsed) {
         r.phoenixUsed = true;
         r.hp = Math.min(r.maxHp, 2);
@@ -711,7 +978,7 @@ this.emberTimer -= rawDt;
 
   onWaveCleared() {
     const r = this.run;
-    // Cổ vật Túi Vàng Không Đáy: +15% lãi suất qua mỗi Wave
+    r.rageMode.active = false;
     if (this.hasRelic('golden_pouch') && r.gold > 0) {
       const interest = Math.min(150, Math.floor(r.gold * 0.15));
       if (interest > 0) {
@@ -735,6 +1002,7 @@ this.emberTimer -= rawDt;
   onGameOver() {
     this.state = 'GAMEOVER';
     const r = this.run;
+    r.rageMode.active = false;
     this.meta.gold += r.gold;
     let isNewBest = false;
     if (!r.cheated && r.score > this.meta.highScore) { this.meta.highScore = r.score; isNewBest = true; }
@@ -751,10 +1019,9 @@ this.emberTimer -= rawDt;
       ctx.translate((Math.random() - 0.5) * this.vfx.shake, (Math.random() - 0.5) * this.vfx.shake);
     }
 
-const bgObj = BACKGROUNDS.find((b) => b.id === (this.settings.background || 'auto'));
+    const bgObj = BACKGROUNDS.find((b) => b.id === (this.settings.background || 'auto'));
     const bgImg = bgObj?.file ? this.sprites.ext[bgObj.file] : null;
     if (bgImg && this.sprites.drawCover(ctx, bgImg, w, h)) {
-      // Phủ dịu sáng nhẹ để ký hiệu bóng bay & vệt vẽ luôn nổi bật
       ctx.fillStyle = 'rgba(8, 12, 24, 0.18)';
       ctx.fillRect(0, 0, w, h);
     } else {
@@ -776,7 +1043,6 @@ const bgObj = BACKGROUNDS.find((b) => b.id === (this.settings.background || 'aut
       ctx.restore();
     }
 
-    // Hiệu ứng Bão Trọng Lực của Boss
     if (r?.timers.bossGravity > 0) {
       ctx.strokeStyle = 'rgba(232, 121, 249, 0.35)';
       ctx.lineWidth = 2;
@@ -810,11 +1076,17 @@ const bgObj = BACKGROUNDS.find((b) => b.id === (this.settings.background || 'aut
 
       if (r.boss) drawBoss(this, ctx, r.boss);
       drawHazardsOver(this, ctx);
+
+      // Thanh Nộ trên mép tường đá
+      this.drawRageBar(ctx);
     }
 
     this.vfx.drawEffects(ctx, w, h);
 
-    if (this.drawing && this.stroke.length > 1) {
+    // Giao diện chế độ Nộ (Vòng cung 3/5 Hán tự & vệt mực đa nét)
+    if (r?.rageMode.active) {
+      this.drawRageOverlay(ctx);
+    } else if (this.drawing && this.stroke.length > 1) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -824,18 +1096,282 @@ const bgObj = BACKGROUNDS.find((b) => b.id === (this.settings.background || 'aut
       ctx.restore();
     }
 
+    // Banner hiển thị Tuyệt Kỹ vừa ghép (Chặng 1 Test)
+    if (r?.ultBanner) this.drawUltBanner(ctx, r.ultBanner);
+
     if (r?.timers.stun > 0) {
       ctx.fillStyle = 'rgba(255, 77, 109, 0.22)'; ctx.fillRect(0, 0, w, h);
     }
     ctx.restore();
   }
 
-drawBrazier(ctx, cx, baseY, big = true, drawBowl = true) {
+  drawRageBar(ctx) {
+    const r = this.run;
+    if (!r || this.state !== 'PLAYING') { this.rageBtnRect = null; return; }
+    const bx = 62, bw = this.w - 124, by = this.groundY - 2, bh = 11;
+    const pct = Math.max(0, Math.min(1, r.rage / 100));
+    const isFull = r.rage >= 100 && !r.rageMode.active;
+
+    ctx.save();
+    // Khung nền thanh Nộ
+    ctx.fillStyle = 'rgba(10, 14, 26, 0.88)';
+    ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+
+    // Dải màu đỏ-cam-vàng
+    if (pct > 0) {
+      const grad = ctx.createLinearGradient(bx, by, bx + bw, by);
+      grad.addColorStop(0, '#dc2626');
+      grad.addColorStop(0.55, '#f97316');
+      grad.addColorStop(1, '#fde047');
+      ctx.fillStyle = grad;
+      ctx.fillRect(bx, by, bw * pct, bh);
+    }
+
+    // Viền phát sáng khi đầy 100%
+    ctx.strokeStyle = isFull ? '#fde047' : 'rgba(249, 115, 22, 0.55)';
+    ctx.lineWidth = isFull ? 1.8 : 1;
+    ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+
+    if (isFull) {
+      const pulse = 0.65 + 0.35 * Math.sin(this.time * 9);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = 12 * pulse;
+      ctx.fillStyle = `rgba(251, 146, 60, ${0.35 * pulse})`;
+      ctx.fillRect(bx - 2, by - 3, bw + 4, bh + 6);
+      ctx.restore();
+
+      // Nút ấn ký nổi dễ bấm trên điện thoại
+      const btnW = 166, btnH = 22;
+      const btnX = (this.w - btnW) / 2;
+      const btnY = by - 6;
+      ctx.fillStyle = 'rgba(153, 27, 27, 0.95)';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(btnX, btnY, btnW, btnH, 11);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('🔥 BẬT NỘ (HOẶC NHẤN ĐÚP)', this.w / 2, btnY + btnH / 2 + 0.5);
+
+      this.rageBtnRect = { x: btnX - 10, y: btnY - 8, w: btnW + 20, h: btnH + 16 };
+    } else {
+      this.rageBtnRect = null;
+      ctx.font = 'bold 8.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`🔥 NỘ ${Math.floor(r.rage)}%`, this.w / 2, by + bh / 2 + 0.5);
+    }
+    ctx.restore();
+  }
+
+  drawRageOverlay(ctx) {
+    const r = this.run;
+    const rm = r.rageMode;
+    const w = this.w, gy = this.groundY;
+
+    ctx.save();
+    // Phủ nền tối kiểu bùa chú phương Đông
+    ctx.fillStyle = 'rgba(10, 6, 20, 0.68)';
+    ctx.fillRect(0, 0, w, gy);
+
+    // Vòng pháp trận mờ xoay chậm giữa bầu trời
+    const cx = w / 2, cy = gy * 0.56;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(this.time * 0.45);
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 96, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, 78, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // Thanh đếm ngược Slow-mo (trên cùng vùng trời)
+    const barW = 220, barX = (w - barW) / 2, barY = 74;
+    const ratio = Math.max(0, rm.timeLeft / rm.maxTime);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(barX, barY, barW, 8);
+    ctx.fillStyle = ratio < 0.3 ? '#ef4444' : '#facc15';
+    ctx.fillRect(barX, barY, barW * ratio, 8);
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.6)';
+    ctx.strokeRect(barX, barY, barW, 8);
+
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(`⏳ ẤN KÝ NỘ • ${rm.timeLeft.toFixed(1)}s  (${rm.selected.length}/2 chữ)`, w / 2, barY - 6);
+
+    // Vòng cung 3 Hán tự ngẫu nhiên (chọn 2/3)
+    const arcPositions = [
+      { x: 76, y: 142 },
+      { x: 180, y: 122 },
+      { x: 284, y: 142 }
+    ];
+    const firstPick = rm.selected[0] || null;
+
+    rm.pool.forEach((kid, idx) => {
+      const k = KANJI_MAP[kid];
+      const pos = arcPositions[idx];
+      const picked = rm.selected.includes(kid);
+      const rad = 31;
+
+      ctx.save();
+      // Đĩa bùa tròn
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, rad, 0, Math.PI * 2);
+      ctx.fillStyle = picked ? 'rgba(250, 204, 21, 0.28)' : 'rgba(15, 23, 42, 0.85)';
+      ctx.fill();
+      ctx.lineWidth = picked ? 3 : 2;
+      ctx.strokeStyle = picked ? '#fde047' : k.color;
+      if (picked) {
+        ctx.shadowColor = '#fde047';
+        ctx.shadowBlur = 12;
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Chữ Hán to rõ
+      ctx.font = 'bold 34px "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = picked ? '#fef08a' : '#ffffff';
+      ctx.fillText(k.char, pos.x, pos.y + 1);
+
+      // Tên âm Hán Việt + dấu tick nếu đã chọn
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.fillStyle = picked ? '#fde047' : k.color;
+      ctx.fillText(picked ? `✓ ${k.name}` : k.name, pos.x, pos.y + rad + 12);
+
+      // Sau khi chọn chữ 1 -> hiện gợi ý tên Tuyệt Kỹ dưới 2 chữ còn lại!
+      if (firstPick && !picked) {
+        const preview = getUltimateCombo(firstPick, kid);
+        if (preview) {
+          ctx.font = 'bold 9.5px system-ui, sans-serif';
+          ctx.fillStyle = preview.color;
+          ctx.fillText(`→ ${preview.shortName}`, pos.x, pos.y + rad + 25);
+        }
+      }
+      ctx.restore();
+    });
+
+    // Trạng thái / Nhắc nhở viết chữ
+    if (rm.statusText) {
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = rm.statusColor;
+      ctx.fillText(rm.statusText, w / 2, 198);
+    }
+
+    // Vẽ các nét Hán tự đã đặt tay (nhiều nét rời) + nét đang kéo
+    const drawBrush = (pts) => {
+      if (pts.length < 2) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#fb923c';
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fef9c3';
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    };
+    rm.strokes.forEach(drawBrush);
+    drawBrush(rm.currentStroke);
+
+    // Thanh báo đang tự chốt chữ sau khi nhấc tay
+    if (!this.drawing && rm.commitTimer > 0 && rm.strokes.length > 0) {
+      const delay = this.settings.kanjiCommitDelay || 0.42;
+      const prog = Math.min(1, 1 - rm.commitTimer / delay);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(w / 2 - 48, gy - 54, 96, 4);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(w / 2 - 48, gy - 54, 96 * prog, 4);
+      ctx.font = '10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(`Đang chốt nét (${rm.strokes.length} nét)...`, w / 2, gy - 62);
+    } else if (rm.strokes.length === 0 && rm.currentStroke.length === 0) {
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillText('Viết nét rời thoải mái vào giữa trời (tự chốt khi nhấc tay)', w / 2, gy - 56);
+    }
+
+    // 2 nút phụ tiện lợi: Xóa nét & Hủy Nộ
+    const btnY = gy - 36, btnH = 26;
+    this.rageClearRect = { x: 24, y: btnY, w: 96, h: btnH };
+    this.rageCancelRect = { x: w - 120, y: btnY, w: 96, h: btnH };
+
+    const drawMiniBtn = (rect, label, border) => {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5);
+    };
+    drawMiniBtn(this.rageClearRect, '↺ Xóa nét', '#60a5fa');
+    drawMiniBtn(this.rageCancelRect, '✕ Hủy Nộ', '#f87171');
+
+    ctx.restore();
+  }
+
+  drawUltBanner(ctx, b) {
+    const alpha = Math.min(1, b.timer * 2.2);
+    const w = this.w;
+    const boxY = this.h * 0.28;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(9, 13, 26, 0.90)';
+    ctx.fillRect(16, boxY, w - 32, 84);
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(16, boxY, w - 32, 84);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = b.color;
+    ctx.font = 'bold 16px system-ui, sans-serif';
+    ctx.fillText(`⚡ ${b.title} ⚡`, w / 2, boxY + 24);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText(`${b.pairText}  •  [Chặng 1 Test OK]`, w / 2, boxY + 45);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '10px system-ui, sans-serif';
+    const desc = b.desc.length > 54 ? `${b.desc.slice(0, 52)}...` : b.desc;
+    ctx.fillText(desc, w / 2, boxY + 66);
+    ctx.restore();
+  }
+
+  drawBrazier(ctx, cx, baseY, big = true, drawBowl = true) {
     const fl = Math.sin(this.time * 16 + cx) * 2.5;
     const fl2 = Math.cos(this.time * 22 + cx) * 2;
     const scale = big ? 1 : 0.55;
 
-    // Ánh sáng cam hắt ra xung quanh
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(cx, baseY - 18 * scale, 2, cx, baseY - 14 * scale, (big ? 58 : 32) + fl);
@@ -878,7 +1414,6 @@ drawBrazier(ctx, cx, baseY, big = true, drawBowl = true) {
       ctx.restore();
     }
 
-    // Chỉ vẽ chậu sắt khi dùng tháp mặc định hoặc 2 lư nhỏ dưới đất
     if (drawBowl) {
       ctx.fillStyle = '#1e293b'; ctx.fillRect(cx - 16 * scale, baseY - 12 * scale, 32 * scale, 6 * scale);
       ctx.fillStyle = '#334155'; ctx.fillRect(cx - 12 * scale, baseY - 6 * scale, 24 * scale, 4 * scale);
@@ -907,13 +1442,11 @@ drawBrazier(ctx, cx, baseY, big = true, drawBowl = true) {
       ctx.drawImage(customImg, -towerW / 2, -towerH, towerW, towerH);
       ctx.restore();
 
-      // Đặt ngọn lửa khớp vào lòng chậu đồng trên đỉnh tháp
       const flameY = imgTopY + towerH * 0.125;
       this.drawBrazier(ctx, cx, flameY, true, false);
       return;
     }
 
-    // Tháp pixel dự phòng (chỉ chạy khi chưa có file assets/tower.png)
     ctx.fillStyle = '#25334d'; ctx.fillRect(x, topY, tw, h);
     ctx.fillStyle = '#1a253b'; ctx.fillRect(isLeft ? x : x + tw - 10, topY, 10, h);
     ctx.fillStyle = '#344769'; ctx.fillRect(isLeft ? x + tw - 6 : x, topY, 6, h);
@@ -971,7 +1504,7 @@ drawBrazier(ctx, cx, baseY, big = true, drawBowl = true) {
     this.drawBrazier(ctx, w - 84, gy - 6, false);
 
     const wizObj = WIZARDS.find((z) => z.id === (this.run?.wizardId || this.meta.selectedWizard)) || WIZARDS[0];
-    const casting = this.drawing || this.castAnim > 0;
+    const casting = this.drawing || this.castAnim > 0 || Boolean(this.run?.rageMode.active);
     const spr = this.sprites.getWizard(wizObj, casting);
     const breath = Math.sin(this.time * 3.8) * 0.03;
     this.sprites.draw(ctx, spr, w / 2, gy - 4, BALANCE.wizardH, {
@@ -985,8 +1518,8 @@ drawBrazier(ctx, cx, baseY, big = true, drawBowl = true) {
     const gx = w / 2 + 22, gyStaff = casting ? gy - 62 : gy - 50;
     const rad = (casting ? 18 : 10) + Math.sin(this.time * 10) * 2;
     const glow = ctx.createRadialGradient(gx, gyStaff, 1, gx, gyStaff, rad);
-    glow.addColorStop(0, 'rgba(180, 235, 255, 0.9)');
-    glow.addColorStop(1, 'rgba(88, 166, 255, 0)');
+    glow.addColorStop(0, this.run?.rageMode.active ? 'rgba(254, 240, 138, 0.95)' : 'rgba(180, 235, 255, 0.9)');
+    glow.addColorStop(1, this.run?.rageMode.active ? 'rgba(249, 115, 22, 0)' : 'rgba(88, 166, 255, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath(); ctx.arc(gx, gyStaff, rad, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
