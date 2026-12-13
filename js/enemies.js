@@ -255,6 +255,9 @@ export function updateEnemies(game, dt) {
   const headwindLv = game.cardCount('headwind');
   const frostSlowVal = Math.max(0.45, 0.7 - game.cardCount('frost_nova') * 0.1);
   const chamPeriod = game.hasRelic('rune_lens') ? 5.0 : 2.5;
+  const hasEclipse = Boolean(r.ultimates && r.ultimates.some((u) => u.type === 'ult_eclipse'));
+  const hasPetals = Boolean(r.ultimates && r.ultimates.some((u) => u.type === 'ult_petals'));
+  const hasGolem = Boolean(r.ultimates && r.ultimates.some((u) => u.type === 'ult_golem'));
 
   for (let i = r.enemies.length - 1; i >= 0; i--) {
     const en = r.enemies[i];
@@ -294,7 +297,7 @@ export function updateEnemies(game, dt) {
     }
 
     for (const bl of en.balloons) {
-      if (bl.type === 'chameleon' && en.petrified <= 0) {
+      if (bl.type === 'chameleon' && en.petrified <= 0 && !hasPetals) {
         bl.chamTimer -= dt;
         if (bl.chamTimer <= 0) {
           bl.chamTimer = chamPeriod;
@@ -303,33 +306,35 @@ export function updateEnemies(game, dt) {
       }
     }
 
-    if (game.hasRelic('magic_magnet') && en.balloons[0] && !immobilized) {
-      const mySym = en.balloons[0].sym;
-      for (const other of r.enemies) {
-        if (other !== en && other.balloons[0]?.sym === mySym) {
-          en.x += Math.sign(other.x - en.x) * 16 * dt;
-          break;
+    if (!hasEclipse) {
+      if (game.hasRelic('magic_magnet') && en.balloons[0] && !immobilized) {
+        const mySym = en.balloons[0].sym;
+        for (const other of r.enemies) {
+          if (other !== en && other.balloons[0]?.sym === mySym) {
+            en.x += Math.sign(other.x - en.x) * 16 * dt;
+            break;
+          }
         }
       }
-    }
-    if (game.hasCard('mini_singularity') && r.combo >= 5 && !immobilized) {
-      en.x += (game.w / 2 - en.x) * 0.45 * dt;
-    }
+      if (game.hasCard('mini_singularity') && r.combo >= 5 && !immobilized) {
+        en.x += (game.w / 2 - en.x) * 0.45 * dt;
+      }
 
-    const bh = r.hazards.find((h) => h.type === 'blackhole');
-    if (bh) {
-      en.x += (bh.x - en.x) * 2.2 * dt;
-      en.y += (bh.y - en.y) * 2.2 * dt;
-    } else if (!immobilized) {
-      let spd = en.speed * globalSlow * (en.chilled > 0 ? frostSlowVal : 1);
-      if (en.skill === 'berserk' && en.balloons.filter((b) => b.type !== 'trap').length === 1) {
-        spd *= 1.65;
+      const bh = r.hazards.find((h) => h.type === 'blackhole');
+      if (bh) {
+        en.x += (bh.x - en.x) * 2.2 * dt;
+        en.y += (bh.y - en.y) * 2.2 * dt;
+      } else if (!immobilized) {
+        let spd = en.speed * globalSlow * (en.chilled > 0 ? frostSlowVal : 1);
+        if (en.skill === 'berserk' && en.balloons.filter((b) => b.type !== 'trap').length === 1) {
+          spd *= 1.65;
+        }
+        if (headwindLv > 0 && en.y > game.groundY * 0.5) {
+          spd *= (1 - headwindLv * 0.2);
+        }
+        en.y += spd * dt;
+        en.x += Math.sin(game.time * 1.8 + en.bob) * 10 * dt;
       }
-      if (headwindLv > 0 && en.y > game.groundY * 0.5) {
-        spd *= (1 - headwindLv * 0.2);
-      }
-      en.y += spd * dt;
-      en.x += Math.sin(game.time * 1.8 + en.bob) * 10 * dt;
     }
     en.x = Math.max(66, Math.min(game.w - 66, en.x));
 
@@ -350,6 +355,17 @@ export function updateEnemies(game, dt) {
       game.vfx.burst(en.x, game.groundY * 0.78, '#60a5fa', 10, 120);
       const bi = en.balloons.findIndex((b) => b.type !== 'trap');
       if (bi !== -1) game.damageBalloon(en, bi, 1, 'spell');
+      continue;
+    }
+
+    // Golem Cổ Thụ chặn trực tiếp mọi quái xuống gần tường thành
+    if (hasGolem && (en.kind === 'knight' || en.kind === 'elite') && en.y >= game.groundY - 54) {
+      en.y = Math.max(42, en.y - 195);
+      game.sfx.explode();
+      game.vfx.burst(en.x, game.groundY - 46, '#22c55e', 14, 140);
+      game.vfx.floatText(en.x, game.groundY - 62, '🌳 GOLEM ĐẤM BAY!', '#4ade80', 12);
+      const bi = en.balloons.findIndex((b) => b.type !== 'trap');
+      if (bi !== -1) game.damageBalloon(en, bi, 1, 'ultimate');
       continue;
     }
 
@@ -378,7 +394,7 @@ export function drawEnemy(game, ctx, en) {
     return;
   }
 
-  if (en.skill === 'mana_leech' && en.frozen <= 0 && en.petrified <= 0) {
+  if (en.skill === 'mana_leech' && en.frozen <= 0 && en.petrified <= 0 && en.rooted <= 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = 'rgba(192, 132, 252, 0.65)';
@@ -468,7 +484,7 @@ export function drawEnemy(game, ctx, en) {
   if (en.petrified > 0) {
     ctx.fillStyle = 'rgba(234, 179, 8, 0.45)';
     ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.fillRect(en.x - entH * 0.38, en.y - entH * 0.42, entH * 0.76, entH * 0.84);
     ctx.strokeRect(en.x - entH * 0.38, en.y - entH * 0.42, entH * 0.76, entH * 0.84);
   } else if (en.frozen > 0 || en.chilled > 0) {
@@ -478,7 +494,7 @@ export function drawEnemy(game, ctx, en) {
 
   if (en.rooted > 0) {
     ctx.strokeStyle = '#4ade80';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.arc(en.x, en.y + 8, 18, 0, Math.PI);
     ctx.stroke();
@@ -490,7 +506,10 @@ export function drawBoss(game, ctx, b) {
 
   if (b.petrified > 0) {
     ctx.fillStyle = 'rgba(234, 179, 8, 0.38)';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2;
     ctx.fillRect(b.x - 36, b.y - 36, 72, 72);
+    ctx.strokeRect(b.x - 36, b.y - 36, 72, 72);
   }
 
   const bw = 104;
