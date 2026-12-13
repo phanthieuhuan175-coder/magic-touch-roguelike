@@ -1,10 +1,12 @@
 import {
-  SPELLS, CARDS, RELICS, ELITE_SKILLS, BOSS_SKILLS, TRAP_SYMBOL
+  SPELLS, CARDS, RELICS, ELITE_SKILLS, BOSS_SKILLS, TRAP_SYMBOL,
+  RAGE_KANJI, ULTIMATE_COMBOS
 } from './config.js';
 import { drawGesturePreview } from './gestures.js';
 import { getSpellManaCost, getSpellCooldown } from './spells.js';
 
 const CARD_MAP = Object.fromEntries(CARDS.map((c) => [c.id, c]));
+const KANJI_MAP = Object.fromEntries(RAGE_KANJI.map((k) => [k.id, k]));
 const RARITY_LABEL = { common: 'Thường', rare: 'Hiếm', legendary: 'Huyền thoại' };
 
 const CAT_LIST = [
@@ -27,7 +29,7 @@ const BALLOON_INFO = [
 ];
 
 const BOSS_SKILL_DESC = {
-  fog: 'Thả đám mây tối che một phần màn hình trong 4.5 giây (dùng Lốc Xoáy hoặc đánh trúng Boss để thổi tan).',
+  fog: 'Thả đám mây tối che một phần màn hình trong 4.5 giây (dùng Lốc Xoáy, Vương Khố Quang Tiễn hoặc đánh trúng Boss để thổi tan).',
   summon: 'Triệu hồi thêm Lính thường hoặc Lính Tinh Anh mang kỹ năng xuống yểm trợ.',
   gravity: 'Tạo bão trọng lực tím khiến toàn bộ kẻ địch rơi nhanh gần gấp đôi trong 2.8 giây.',
   trap_rain: 'Thả 2 quả bóng Bẫy Đầu Lâu (L) trôi lơ lửng gây nhiễu giữa màn hình.',
@@ -40,6 +42,7 @@ export function openCodexModal(game, initialTab = 'spells') {
   if (game.state !== 'MODAL') game.prevState = game.state;
   let activeTab = initialTab;
   let cardFilter = 'all';
+  let ultFilter = 'all';
 
   const render = () => {
     const maxSlots = game.getMaxEquipSpells();
@@ -50,11 +53,12 @@ export function openCodexModal(game, initialTab = 'spells') {
         <h3>📖 Bí Kíp Cổ Ngữ</h3>
         <button id="codex-close" class="icon-btn">✕</button>
       </div>
-      <div class="tabs tabs-4">
+      <div class="tabs tabs-5">
         <button class="tab-btn ${activeTab === 'spells' ? 'active' : ''}" data-ctab="spells">Phép (${SPELLS.length})</button>
+        <button class="tab-btn ${activeTab === 'ultimates' ? 'active' : ''}" data-ctab="ultimates">Nộ (10)</button>
         <button class="tab-btn ${activeTab === 'cards' ? 'active' : ''}" data-ctab="cards">Thẻ (${CARDS.length})</button>
         <button class="tab-btn ${activeTab === 'relics' ? 'active' : ''}" data-ctab="relics">Cổ vật (${RELICS.length})</button>
-        <button class="tab-btn ${activeTab === 'enemies' ? 'active' : ''}" data-ctab="enemies">Địch & Bóng</button>
+        <button class="tab-btn ${activeTab === 'enemies' ? 'active' : ''}" data-ctab="enemies">Địch</button>
       </div>
       <div id="codex-body"></div>
     `);
@@ -75,6 +79,11 @@ export function openCodexModal(game, initialTab = 'spells') {
 
     if (activeTab === 'spells') {
       renderSpellsTab(game, body, eq, maxSlots, render);
+    } else if (activeTab === 'ultimates') {
+      renderUltimatesTab(body, ultFilter, (nextFilter) => {
+        ultFilter = nextFilter;
+        render();
+      });
     } else if (activeTab === 'cards') {
       renderCardsTab(game, body, cardFilter, (nextFilter) => {
         cardFilter = nextFilter;
@@ -88,6 +97,58 @@ export function openCodexModal(game, initialTab = 'spells') {
   };
 
   render();
+}
+
+function renderUltimatesTab(body, filter, onFilter) {
+  const allUlt = Object.values(ULTIMATE_COMBOS);
+  const listData = filter === 'all'
+    ? allUlt
+    : allUlt.filter((u) => u.pair.includes(filter));
+
+  body.innerHTML = `
+    <div class="codex-rage-tip">
+      <b>🔥 Thanh Nộ & 5 Hán Tự:</b> Phá bóng (+2.2% × Combo) hoặc mất máu tường (+20%) để tích Nộ. Khi đầy 100%, chạm nút <b>🔥 BẬT NỘ</b> hoặc <b>nhấn đúp bầu trời</b> để làm chậm thời gian và viết 2 trong 3 Hán tự ngẫu nhiên (không cần đúng thứ tự). Có thể tập/dạy nét trong <i>⚙️ Cài đặt → Dạy nét vẽ</i>.
+    </div>
+    <div class="codex-filters" id="codex-ult-filters"></div>
+    <div class="choice-list" id="codex-ult-list"></div>
+  `;
+
+  const fBar = document.getElementById('codex-ult-filters');
+  const filterItems = [
+    { id: 'all', label: 'Tất cả (10)' },
+    ...RAGE_KANJI.map((k) => ({ id: k.id, label: `${k.char} ${k.name}` }))
+  ];
+  filterItems.forEach((item) => {
+    const b = document.createElement('button');
+    b.className = `codex-chip ${filter === item.id ? 'active' : ''}`;
+    b.textContent = item.label;
+    b.onclick = () => onFilter(item.id);
+    fBar.appendChild(b);
+  });
+
+  const list = document.getElementById('codex-ult-list');
+  listData.forEach((u) => {
+    const k1 = KANJI_MAP[u.pair[0]];
+    const k2 = KANJI_MAP[u.pair[1]];
+    const div = document.createElement('div');
+    div.className = 'choice-card codex-spell-row';
+    div.style.borderColor = u.color;
+    div.innerHTML = `
+      <div class="codex-ult-badge" style="border-color:${u.color}">
+        <span style="color:${k1.color}">${k1.char}</span>
+        <small>+</small>
+        <span style="color:${k2.color}">${k2.char}</span>
+      </div>
+      <div class="codex-spell-info">
+        <div class="choice-top">
+          <span style="color:${u.color}">${u.name}</span>
+          <span class="choice-tag">${k1.name} + ${k2.name}</span>
+        </div>
+        <div class="choice-desc">${u.desc}</div>
+      </div>
+    `;
+    list.appendChild(div);
+  });
 }
 
 function renderSpellsTab(game, body, eq, maxSlots, rerender) {
