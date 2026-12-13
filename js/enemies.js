@@ -46,7 +46,6 @@ export function spawnEnemy(game, forceKind = null) {
     else if (r.nextElite || (w >= 3 && roll < 0.28)) kind = 'elite';
   }
 
-  // Quả bóng bẫy đơn lẻ do Boss thả
   if (kind === 'trap_orb') {
     r.enemies.push({
       kind: 'trap_orb',
@@ -54,7 +53,7 @@ export function spawnEnemy(game, forceKind = null) {
       y: 120 + Math.random() * 40,
       speed: 26 + Math.random() * 10,
       balloons: [makeBalloon(game, TRAP_SYMBOL.id, 'trap')],
-      chilled: 0, frozen: 0, frog: 0, age: 0,
+      chilled: 0, frozen: 0, rooted: 0, petrified: 0, frog: 0, age: 0,
       bob: Math.random() * Math.PI * 2
     });
     return;
@@ -87,7 +86,6 @@ export function spawnEnemy(game, forceKind = null) {
     balloons.push(makeBalloon(game, sym, type));
   }
 
-  // Gắn 1 skill ngẫu nhiên cho Lính Tinh Anh
   const skill = kind === 'elite'
     ? ELITE_SKILLS[Math.floor(Math.random() * ELITE_SKILLS.length)].id
     : null;
@@ -105,6 +103,8 @@ export function spawnEnemy(game, forceKind = null) {
     balloons,
     chilled: slowStart,
     frozen: 0,
+    rooted: 0,
+    petrified: 0,
     frog: 0,
     age: 0,
     bob: Math.random() * Math.PI * 2
@@ -114,7 +114,6 @@ export function spawnEnemy(game, forceKind = null) {
 export function spawnBoss(game) {
   const tier = Math.floor(game.run.wave / 5);
   const maxHp = 4 + tier;
-  // Chọn 3 skill ngẫu nhiên không trùng cho Boss
   const shuffled = [...BOSS_SKILLS].sort(() => Math.random() - 0.5);
   const skills = shuffled.slice(0, 3).map((s) => s.id);
 
@@ -124,6 +123,7 @@ export function spawnBoss(game) {
     dir: 1,
     hp: maxHp,
     maxHp,
+    petrified: 0,
     skills,
     nextSlot: 0,
     skillCd: 3.6,
@@ -171,17 +171,20 @@ export function updateBoss(game, dt) {
   const b = r.boss;
   if (!b) return;
 
+  if (b.petrified > 0) {
+    b.petrified = Math.max(0, b.petrified - dt);
+    return;
+  }
+
   const tier = Math.floor(r.wave / 5);
   b.x += b.dir * 38 * dt;
   if (b.x < 92 || b.x > game.w - 92) b.dir *= -1;
 
-  // Boss rơi nhanh hơn + có tính hiệu ứng làm chậm & Chuông Gió
   let speed = BALANCE.bossBaseSpeed + tier * 1.6;
   if (r.timers.slow > 0) speed *= 0.35;
   if (game.hasRelic('wind_chime')) speed *= 0.8;
   b.y += speed * dt;
 
-  // Chu kỳ 3 skill Boss (cảnh báo trước 1 giây)
   b.skillCd -= dt;
   b.telegraph = b.skillCd <= 1.0;
   if (b.skillCd <= 0) {
@@ -257,7 +260,6 @@ export function updateEnemies(game, dt) {
     const en = r.enemies[i];
     en.age += dt;
 
-    // Thẻ Thuế Kho Báu: Rương tự mở sau 2.5s
     if (en.kind === 'chest' && game.hasCard('chest_tax') && en.age >= 2.5) {
       en.balloons = [];
       game.dropEnemy(en, false);
@@ -273,9 +275,12 @@ export function updateEnemies(game, dt) {
 
     if (en.chilled > 0) en.chilled = Math.max(0, en.chilled - dt);
     if (en.frozen > 0) en.frozen = Math.max(0, en.frozen - dt);
+    if (en.rooted > 0) en.rooted = Math.max(0, en.rooted - dt);
+    if (en.petrified > 0) en.petrified = Math.max(0, en.petrified - dt);
 
-    // Skill Lính Tinh Anh đang hoạt động
-    if (en.kind === 'elite' && en.skill && en.frozen <= 0) {
+    const immobilized = en.frozen > 0 || en.rooted > 0 || en.petrified > 0;
+
+    if (en.kind === 'elite' && en.skill && !immobilized) {
       if (en.skill === 'inflator') {
         en.skillTimer -= dt;
         if (en.skillTimer <= 0 && en.balloons.length < 5) {
@@ -288,9 +293,8 @@ export function updateEnemies(game, dt) {
       }
     }
 
-    // Bóng Tắc Kè
     for (const bl of en.balloons) {
-      if (bl.type === 'chameleon') {
+      if (bl.type === 'chameleon' && en.petrified <= 0) {
         bl.chamTimer -= dt;
         if (bl.chamTimer <= 0) {
           bl.chamTimer = chamPeriod;
@@ -299,8 +303,7 @@ export function updateEnemies(game, dt) {
       }
     }
 
-    // Nam Châm Ma Thuật & Hố Đen Mini
-    if (game.hasRelic('magic_magnet') && en.balloons[0]) {
+    if (game.hasRelic('magic_magnet') && en.balloons[0] && !immobilized) {
       const mySym = en.balloons[0].sym;
       for (const other of r.enemies) {
         if (other !== en && other.balloons[0]?.sym === mySym) {
@@ -309,7 +312,7 @@ export function updateEnemies(game, dt) {
         }
       }
     }
-    if (game.hasCard('mini_singularity') && r.combo >= 5) {
+    if (game.hasCard('mini_singularity') && r.combo >= 5 && !immobilized) {
       en.x += (game.w / 2 - en.x) * 0.45 * dt;
     }
 
@@ -317,13 +320,11 @@ export function updateEnemies(game, dt) {
     if (bh) {
       en.x += (bh.x - en.x) * 2.2 * dt;
       en.y += (bh.y - en.y) * 2.2 * dt;
-    } else if (en.frozen <= 0) {
+    } else if (!immobilized) {
       let spd = en.speed * globalSlow * (en.chilled > 0 ? frostSlowVal : 1);
-      // Elite Berserk: còn 1 bóng tăng tốc 65%
       if (en.skill === 'berserk' && en.balloons.filter((b) => b.type !== 'trap').length === 1) {
         spd *= 1.65;
       }
-      // Thẻ Gió Ngược ở nửa dưới màn hình
       if (headwindLv > 0 && en.y > game.groundY * 0.5) {
         spd *= (1 - headwindLv * 0.2);
       }
@@ -332,7 +333,6 @@ export function updateEnemies(game, dt) {
     }
     en.x = Math.max(66, Math.min(game.w - 66, en.x));
 
-    // Đồng Hồ Cát Vỡ
     if (
       game.hasRelic('broken_hourglass') &&
       r.brokenHourglassCd <= 0 &&
@@ -345,7 +345,6 @@ export function updateEnemies(game, dt) {
       game.vfx.floatText(game.w / 2, game.groundY * 0.55, '⏳ ĐỒNG HỒ CÁT VỠ!', '#4dd0e1', 15);
     }
 
-    // Khiên Cổ Ngữ
     if (r.timers.barrier > 0 && (en.kind === 'knight' || en.kind === 'elite') && en.y >= game.groundY * 0.78) {
       en.y -= 95;
       game.vfx.burst(en.x, game.groundY * 0.78, '#60a5fa', 10, 120);
@@ -354,7 +353,6 @@ export function updateEnemies(game, dt) {
       continue;
     }
 
-    // Chạm đất
     if (en.y >= game.groundY - 14) {
       r.enemies.splice(i, 1);
       if (en.kind === 'chest' || en.kind === 'potion' || en.kind === 'trap_orb') continue;
@@ -380,8 +378,7 @@ export function drawEnemy(game, ctx, en) {
     return;
   }
 
-  // Tia hút Mana của Elite Mana Leech
-  if (en.skill === 'mana_leech' && en.frozen <= 0) {
+  if (en.skill === 'mana_leech' && en.frozen <= 0 && en.petrified <= 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = 'rgba(192, 132, 252, 0.65)';
@@ -393,7 +390,6 @@ export function drawEnemy(game, ctx, en) {
     ctx.restore();
   }
 
-  // Đẩy chùm bóng lên cao hơn tương xứng với kích thước lính mới
   const isHumanoid = en.kind === 'knight' || en.kind === 'elite';
   const baseLift = en.kind === 'trap_orb' ? 0 : (isHumanoid ? -44 : -30);
   const n = en.balloons.length;
@@ -416,7 +412,8 @@ export function drawEnemy(game, ctx, en) {
 
     const effSym = game.effectiveSymbol(b);
     let fill = SYM_MAP[effSym]?.color || '#64b5f6';
-    if (b.type === 'trap') fill = '#3b0d1f';
+    if (en.petrified > 0) fill = '#ca8a04';
+    else if (b.type === 'trap') fill = '#3b0d1f';
     else if (b.type === 'bomb') fill = Math.sin(game.time * 16) > 0 ? '#e63946' : '#8d1c26';
     else if (b.type === 'chameleon') fill = b.chamTimer < 0.5 ? '#ffffff' : `hsl(${(game.time * 140) % 360}, 70%, 55%)`;
 
@@ -428,7 +425,11 @@ export function drawEnemy(game, ctx, en) {
     ctx.fillStyle = fill;
     ctx.fillRect(bx - 2, by + rad, 4, 3);
 
-    if (b.type === 'ice') {
+    if (en.petrified > 0) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.96, rad * 1.07, 0, 0, Math.PI * 2); ctx.stroke();
+    } else if (b.type === 'ice') {
       ctx.strokeStyle = b.hp === 2 ? '#e0f7ff' : '#38bdf8';
       ctx.lineWidth = b.hp === 2 ? 3 : 1.5;
       ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.96, rad * 1.07, 0, 0, Math.PI * 2); ctx.stroke();
@@ -443,7 +444,6 @@ export function drawEnemy(game, ctx, en) {
 
   if (en.kind === 'trap_orb') return;
 
-  // Hào quang skill Lính Tinh Anh
   if (en.kind === 'elite' && en.skill) {
     const sk = ELITE_MAP[en.skill];
     ctx.save();
@@ -454,12 +454,10 @@ export function drawEnemy(game, ctx, en) {
     ctx.restore();
   }
 
-  // Vẽ lính to rõ (54px thường / 64px Tinh Anh)
   const entKey = en.kind === 'elite' ? 'elite_knight' : (en.kind === 'chest' ? 'chest' : (en.kind === 'potion' ? 'potion' : 'knight'));
   const entH = en.kind === 'elite' ? BALANCE.eliteH : (isHumanoid ? BALANCE.knightH : BALANCE.itemH);
   game.sprites.draw(ctx, game.sprites.getEntity(entKey), en.x, en.y, entH);
 
-  // Icon skill nhỏ dưới chân Lính Tinh Anh
   if (en.kind === 'elite' && en.skill) {
     const sk = ELITE_MAP[en.skill];
     ctx.font = '13px system-ui';
@@ -467,21 +465,38 @@ export function drawEnemy(game, ctx, en) {
     ctx.fillText(sk.icon, en.x, en.y + entH / 2 + 10);
   }
 
-  if (en.frozen > 0 || en.chilled > 0) {
+  if (en.petrified > 0) {
+    ctx.fillStyle = 'rgba(234, 179, 8, 0.45)';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(en.x - entH * 0.38, en.y - entH * 0.42, entH * 0.76, entH * 0.84);
+    ctx.strokeRect(en.x - entH * 0.38, en.y - entH * 0.42, entH * 0.76, entH * 0.84);
+  } else if (en.frozen > 0 || en.chilled > 0) {
     ctx.fillStyle = en.frozen > 0 ? 'rgba(128, 229, 255, 0.45)' : 'rgba(128, 229, 255, 0.22)';
     ctx.fillRect(en.x - entH * 0.4, en.y - entH * 0.4, entH * 0.8, entH * 0.8);
+  }
+
+  if (en.rooted > 0) {
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(en.x, en.y + 8, 18, 0, Math.PI);
+    ctx.stroke();
   }
 }
 
 export function drawBoss(game, ctx, b) {
   game.sprites.draw(ctx, game.sprites.getEntity('boss'), b.x, b.y, BALANCE.bossH);
 
-  // Thanh HP Boss
+  if (b.petrified > 0) {
+    ctx.fillStyle = 'rgba(234, 179, 8, 0.38)';
+    ctx.fillRect(b.x - 36, b.y - 36, 72, 72);
+  }
+
   const bw = 104;
   ctx.fillStyle = '#1e1b4b'; ctx.fillRect(b.x - bw / 2, b.y - 46, bw, 8);
   ctx.fillStyle = '#f43f5e'; ctx.fillRect(b.x - bw / 2 + 1, b.y - 45, (bw - 2) * (b.hp / b.maxHp), 6);
 
-  // 3 Icon Skill của Boss (chớp sáng cảnh báo trước khi tung chiêu)
   b.skills.forEach((skId, idx) => {
     const sk = BOSS_MAP[skId];
     const sx = b.x + (idx - 1) * 26;
@@ -496,7 +511,6 @@ export function drawBoss(game, ctx, b) {
     ctx.fillText(sk.icon, sx, sy + 4);
   });
 
-  // Chuỗi niệm chú
   const spacing = 30;
   const startX = b.x - ((b.combo.length - 1) * spacing) / 2;
   const cy = b.y + 44;
