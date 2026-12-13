@@ -43,6 +43,16 @@ export class SoundEngine {
     });
   }
 
+  ultimate() {
+    [392, 523, 659, 784, 1046, 1318].forEach((f, i) => {
+      setTimeout(() => this.tone(f, 0.2, 'sawtooth', 0.09, f * 1.2), i * 45);
+    });
+  }
+
+  sniper(fourth = false) {
+    this.tone(fourth ? 1180 : 880, fourth ? 0.24 : 0.12, 'sawtooth', fourth ? 0.14 : 0.1, fourth ? 140 : 260);
+  }
+
   thunder() {
     this.tone(180, 0.35, 'sawtooth', 0.14, 42);
     setTimeout(() => this.tone(920, 0.09, 'square', 0.09, 240), 25);
