@@ -160,7 +160,9 @@ const EXTERNAL_ASSETS = [
   'wiz_pyro_idle', 'wiz_pyro_cast',
   'wiz_chrono_idle', 'wiz_chrono_cast',
   'wiz_chaos_idle', 'wiz_chaos_cast',
-  'knight', 'elite_knight', 'chest', 'potion', 'frog', 'dragon', 'boss'
+  'knight', 'elite_knight', 'chest', 'potion', 'frog', 'dragon', 'boss',
+  'tower', 'tower_right', 'flame', 'flame_1', 'flame_2', 'flame_3',
+  'bg_eclipse', 'bg_bloodmoon', 'bg_california', 'bg_doomsday'
 ];
 
 export class SpriteBank {
