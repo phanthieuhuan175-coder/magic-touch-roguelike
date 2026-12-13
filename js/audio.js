@@ -53,6 +53,10 @@ export class SoundEngine {
     this.tone(fourth ? 1180 : 880, fourth ? 0.24 : 0.12, 'sawtooth', fourth ? 0.14 : 0.1, fourth ? 140 : 260);
   }
 
+  slash() {
+    this.tone(760, 0.07, 'sawtooth', 0.06, 190);
+  }
+
   thunder() {
     this.tone(180, 0.35, 'sawtooth', 0.14, 42);
     setTimeout(() => this.tone(920, 0.09, 'square', 0.09, 240), 25);
