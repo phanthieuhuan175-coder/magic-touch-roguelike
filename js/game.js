@@ -694,10 +694,11 @@ class ArcaneTouchGame {
     r.score += Math.round(10 * scoreMult);
     r.mana = Math.min(100, r.mana + (r.wizardId === 'chrono' ? 4.8 : 6) * (r.timers.midas > 0 ? 2 : 1) * burnBonus);
 
-    // Không tự tích lại Thanh Nộ từ chính sát thương của Tuyệt Kỹ
+// Không tự tích lại Thanh Nộ từ chính sát thương của Tuyệt Kỹ
     if (source !== 'ultimate') {
       const comboMult = 1 + Math.min(2.5, r.combo * BALANCE.rageComboScale);
-      this.addRage(BALANCE.ragePopBase * comboMult);
+      const frenzyMult = 1 + this.cardCount('battle_frenzy') * 0.3;
+      this.addRage(BALANCE.ragePopBase * comboMult * frenzyMult);
     }
 
     if (r.timers.midas > 0) this.addGold(3 * (r.timers.unicorn > 0 && en.y < this.groundY * 0.62 ? 2 : 1), bx, by);
@@ -1235,18 +1236,26 @@ class ArcaneTouchGame {
     ctx.fillStyle = '#fef08a';
     ctx.fillText(`⏳ ẤN KÝ NỘ • ${rm.timeLeft.toFixed(1)}s  (${rm.selected.length}/2 chữ)`, w / 2, barY - 6);
 
-    const arcPositions = [
-      { x: 76, y: 142 },
-      { x: 180, y: 122 },
-      { x: 284, y: 142 }
-    ];
+  const isFour = rm.pool.length === 4;
+    const arcPositions = isFour
+      ? [
+          { x: 48, y: 146 },
+          { x: 136, y: 122 },
+          { x: 224, y: 122 },
+          { x: 312, y: 146 }
+        ]
+      : [
+          { x: 76, y: 142 },
+          { x: 180, y: 122 },
+          { x: 284, y: 142 }
+        ];
+    const rad = isFour ? 26 : 31;
     const firstPick = rm.selected[0] || null;
 
     rm.pool.forEach((kid, idx) => {
       const k = KANJI_MAP[kid];
       const pos = arcPositions[idx];
       const picked = rm.selected.includes(kid);
-      const rad = 31;
 
       ctx.save();
       ctx.beginPath();
@@ -1262,7 +1271,7 @@ class ArcaneTouchGame {
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      ctx.font = 'bold 34px "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif';
+      ctx.font = `bold ${isFour ? 28 : 34}px "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = picked ? '#fef08a' : '#ffffff';
@@ -1270,14 +1279,14 @@ class ArcaneTouchGame {
 
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.fillStyle = picked ? '#fde047' : k.color;
-      ctx.fillText(picked ? `✓ ${k.name}` : k.name, pos.x, pos.y + rad + 12);
+      ctx.fillText(picked ? `✓ ${k.name}` : k.name, pos.x, pos.y + rad + 11);
 
       if (firstPick && !picked) {
         const preview = getUltimateCombo(firstPick, kid);
         if (preview) {
-          ctx.font = 'bold 9.5px system-ui, sans-serif';
+          ctx.font = 'bold 9px system-ui, sans-serif';
           ctx.fillStyle = preview.color;
-          ctx.fillText(`→ ${preview.shortName}`, pos.x, pos.y + rad + 25);
+          ctx.fillText(`→ ${preview.shortName}`, pos.x, pos.y + rad + 23);
         }
       }
       ctx.restore();
@@ -1287,7 +1296,7 @@ class ArcaneTouchGame {
       ctx.font = 'bold 12px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = rm.statusColor;
-      ctx.fillText(rm.statusText, w / 2, 198);
+      ctx.fillText(rm.statusText, w / 2, isFour ? 210 : 198);
     }
 
     const drawBrush = (pts) => {
