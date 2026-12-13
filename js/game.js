@@ -239,6 +239,15 @@ class ArcaneTouchGame {
       isBoss ? `⚠ BOSS WAVE ${num} ⚠` : (r.nextElite ? `★ ELITE WAVE ${num}` : `WAVE ${num}`),
       isBoss ? '#ff7eb6' : '#ffd54f', 19
     );
+    // Cổ vật Ấn Cuồng Nộ: Wave Boss đầy 100% Nộ, Wave thường +20% Nộ
+    if (this.hasRelic('rage_seal')) {
+      if (isBoss) {
+        r.rage = 100;
+        this.vfx.floatText(this.w / 2, this.groundY - 64, '🔥 ẤN CUỒNG NỘ: FULL NỘ!', '#fde047', 14);
+      } else {
+        this.addRage(20, true);
+      }
+    }
     this.saveRunState();
     this.ui.updateHUD();
   }
@@ -262,16 +271,19 @@ class ArcaneTouchGame {
     if (!r || r.rage < 100 || r.rageMode.active) return;
 
     const shuffled = [...RAGE_KANJI].sort(() => Math.random() - 0.5);
+    const pickCount = this.hasCard('kanji_insight') ? 4 : 3;
+    const slowBonus = this.hasRelic('blood_ink') ? 2.0 : 0;
+
     const rm = r.rageMode;
     rm.active = true;
-    rm.maxTime = BALANCE.rageSlowDuration;
+    rm.maxTime = BALANCE.rageSlowDuration + slowBonus;
     rm.timeLeft = rm.maxTime;
-    rm.pool = shuffled.slice(0, 3).map((k) => k.id);
+    rm.pool = shuffled.slice(0, pickCount).map((k) => k.id);
     rm.selected = [];
     rm.strokes = [];
     rm.currentStroke = [];
     rm.commitTimer = 0;
-    rm.statusText = 'Vẽ Hán tự thứ 1 trong 3 chữ trên!';
+    rm.statusText = `Vẽ Hán tự thứ 1 trong ${pickCount} chữ trên!`;
     rm.statusColor = '#fde047';
     rm.statusTimer = 2.0;
 
@@ -284,17 +296,18 @@ class ArcaneTouchGame {
     this.vfx.ring(this.w / 2, this.groundY - 40, 220, '#fb923c', 0.4);
   }
 
-  cancelRageMode(refund = BALANCE.rageRefundFail, reason = 'Đã hủy Nộ') {
+  cancelRageMode(refund = null, reason = 'Đã hủy Nộ') {
     const r = this.run;
     if (!r || !r.rageMode.active) return;
+    const finalRefund = refund ?? (this.hasRelic('blood_ink') ? 55 : BALANCE.rageRefundFail);
     r.rageMode.active = false;
     r.rageMode.strokes = [];
     r.rageMode.currentStroke = [];
     r.rageMode.commitTimer = 0;
-    r.rage = Math.min(100, refund);
+    r.rage = Math.min(100, finalRefund);
     this.drawing = false;
     this.activePointer = null;
-    this.vfx.floatText(this.w / 2, this.h * 0.44, `${reason} (Hoàn ${Math.round(refund)}% Nộ)`, '#fca5a5', 13);
+    this.vfx.floatText(this.w / 2, this.h * 0.44, `${reason} (Hoàn ${Math.round(finalRefund)}% Nộ)`, '#fca5a5', 13);
   }
 
   commitRageKanji() {
@@ -332,6 +345,9 @@ class ArcaneTouchGame {
 
     if (rm.selected.length >= 2) {
       triggerUltimate(this, rm.selected[0], rm.selected[1]);
+      if (this.hasCard('kanji_insight')) {
+        r.rage = Math.min(100, r.rage + 15);
+      }
       return true;
     }
     return false;
@@ -371,9 +387,9 @@ class ArcaneTouchGame {
           return;
         }
         if (this.hitRect(pos, this.rageCancelRect)) {
-          this.cancelRageMode(BALANCE.rageRefundFail, 'Đã hủy Nộ');
-          return;
-        }
+  this.cancelRageMode(null, 'Đã hủy Nộ');
+  return;
+}
         this.activePointer = e.pointerId;
         this.canvas.setPointerCapture(e.pointerId);
         this.drawing = true;
@@ -870,7 +886,7 @@ class ArcaneTouchGame {
 
       if (rm.active && rm.timeLeft <= 0) {
         if (rm.strokes.length > 0) this.commitRageKanji();
-        if (rm.active) this.cancelRageMode(BALANCE.rageRefundFail, '⏱ Hết giờ Nộ!');
+        if (rm.active) this.cancelRageMode(null, '⏱ Hết giờ Nộ!');
       }
     }
 
