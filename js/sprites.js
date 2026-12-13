@@ -222,7 +222,7 @@ export class SpriteBank {
   }
 
   // Vẽ sprite (PNG ngoài hoặc Canvas pixel) tự động co giãn đúng kích thước hiển thị
-  draw(ctx, source, cx, cy, targetH, opts = {}) {
+draw(ctx, source, cx, cy, targetH, opts = {}) {
     if (!source) return;
     const sw = source.naturalWidth || source.width;
     const sh = source.naturalHeight || source.height;
@@ -245,15 +245,7 @@ export class SpriteBank {
     }
     ctx.restore();
   }
-  if (opts.anchor === 'bottom') {
-      ctx.drawImage(source, -drawW / 2, -drawH, drawW, drawH);
-    } else {
-      ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
-    }
-    ctx.restore();
-  }
 
-  // 👇 DÁN 2 HÀM MỚI VÀO ĐÂY 👇
   getFlame(time) {
     const frames = [this.ext.flame_1, this.ext.flame_2, this.ext.flame_3].filter(Boolean);
     if (frames.length > 0) {
@@ -282,9 +274,6 @@ export class SpriteBank {
     ctx.restore();
     return true;
   }
-} // <--- Dấu } này đóng class SpriteBank (giữ nguyên)
-
-export function drawBalloonSymbol(ctx, recognizer, symId, cx, cy, r, color = '#ffffff') {
 }
 
 export function drawBalloonSymbol(ctx, recognizer, symId, cx, cy, r, color = '#ffffff') {
