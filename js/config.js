@@ -7,7 +7,7 @@ export const BALANCE = {
   dragonHeadH: 72,    // Chiều cao đầu Rồng
   bossBaseSpeed: 15,  // Tốc độ rơi Boss (tăng từ 8 -> 15)
   bossPushback: 62,   // Lực đẩy lùi Boss khi trúng 1 chuỗi niệm chú
-  // Hệ thống Thanh Nộ & Hán tự (Chặng 1)
+  // Hệ thống Thanh Nộ & Hán tự
   ragePopBase: 2.2,       // % Nộ cơ bản mỗi bóng vỡ
   rageComboScale: 0.12,   // Hệ số cộng thêm theo chuỗi Combo
   rageHurtGain: 20,       // % Nộ cộng thẳng khi lâu đài mất máu
@@ -24,7 +24,7 @@ export const RAGE_KANJI = [
   { id: 'mountain', char: '山', name: 'Sơn', color: '#60a5fa' }
 ];
 
-// 10 Tuyệt Kỹ không phân biệt thứ tự (key được sắp xếp alphabet theo id của 2 chữ)
+// 10 Tuyệt Kỹ không phân biệt thứ tự (key sắp xếp alphabet theo id 2 chữ)
 export const ULTIMATE_COMBOS = {
   'fire+wood': {
     id: 'jhin_stage',
@@ -32,7 +32,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Sân Khấu Tử Thần',
     shortName: 'Sân Khấu',
     color: '#e879f9',
-    desc: '4 phát vuốt ngắm bắn xuyên 4 bóng; phát thứ 4 bung Hoa Lửa Tím nổ toàn vùng.'
+    desc: 'Khép rèm sân khấu, mở 4 phát vuốt ngắm bắn xuyên 4 bóng mỗi phát; phát thứ 4 bung Hoa Lửa Tím nổ lan toàn vùng.'
   },
   'fire+sun': {
     id: 'solar_flare',
@@ -40,7 +40,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Thái Dương Hủy Diệt',
     shortName: 'Thái Dương',
     color: '#fb923c',
-    desc: 'Triệu hồi mặt trời thu nhỏ thiêu rụi bóng và nổ sóng xung kích đẩy lùi toàn bộ quái.'
+    desc: 'Triệu hồi mặt trời thu nhỏ rơi từ đỉnh trời thiêu rụi mọi bóng chạm hào quang; chạm đất phát nổ đẩy lùi toàn bộ quái.'
   },
   'fire+king': {
     id: 'malevolent_shrine',
@@ -48,7 +48,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Phục Ma Hỏa Ngục',
     shortName: 'Hỏa Ngục',
     color: '#ef4444',
-    desc: 'Mở Lãnh Địa 4s: mưa trảm lửa phá giáp Bóng Băng & ngắt niệm chú Boss.'
+    desc: 'Mở Lãnh Địa đỏ rực 4s: mưa trảm lửa xẹt chéo cắt nát bóng thường, phá giáp tức thì Bóng Băng và ngắt niệm chú Boss.'
   },
   'fire+mountain': {
     id: 'volcano_eruption',
@@ -56,7 +56,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Hỏa Sơn Phun Trào',
     shortName: 'Hỏa Sơn',
     color: '#f97316',
-    desc: 'Núi lửa phun dung nham & mưa thiên thạch đá nóng đập tan quái từ cả 2 chiều.'
+    desc: 'Núi lửa trồi lên từ tường thành, phun cột dung nham & 14 đá nóng bay lên rồi rơi xuống đập tan quái từ cả 2 chiều.'
   },
   'sun+wood': {
     id: 'deep_forest',
@@ -64,7 +64,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Thụ Giới Giáng Đản',
     shortName: 'Thụ Giới',
     color: '#84cc16',
-    desc: 'Dây leo ánh sáng trói giữ toàn bộ quái; nở hoa chuyển bóng phá được thành Vàng/Máu.'
+    desc: 'Dây leo ánh sáng trói cứng toàn bộ quái 4.5s; nở hoa mặt trời chuyển hóa số bóng phá được thành Vàng và hồi Máu/Khiên.'
   },
   'king+wood': {
     id: 'senbonzakura',
@@ -72,7 +72,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Thiên Bản Anh',
     shortName: 'Thiên Bản Anh',
     color: '#f472b6',
-    desc: 'Bão nghìn cánh hoa hồng-vàng tự truy đuổi gọt sạch bóng (khắc chế Bóng Tắc Kè).'
+    desc: 'Bão nghìn cánh hoa hồng-vàng tự truy đuổi gọt sạch bóng trên từng con quái và khắc chế cứng Bóng Tắc Kè.'
   },
   'mountain+wood': {
     id: 'ancient_golem',
@@ -80,7 +80,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Cổ Thụ Hộ Thành',
     shortName: 'Cổ Thụ',
     color: '#22c55e',
-    desc: 'Triệu hồi Golem Cổ Thụ 6s chắn tường thành, đấm bay quái và chặn sạch Bóng Bẫy L.'
+    desc: 'Triệu hồi Golem Cổ Thụ 6s chắn trước tường thành, tự đấm bay quái ngược lên trời và xóa sạch Bóng Bẫy L.'
   },
   'king+sun': {
     id: 'gate_of_babylon',
@@ -88,7 +88,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Vương Khố Quang Tiễn',
     shortName: 'Quang Tiễn',
     color: '#fde047',
-    desc: 'Mở 7 cổng vàng bắn tên ánh sáng làm choáng địch và thổi bay Mây Mù / Hỏa Mù.'
+    desc: 'Mở 7 cổng không gian vàng bắn 2 đợt 7 mũi tên ánh sáng hình quạt, đóng băng địch 4s và thổi bay sạch Mây Mù / Hỏa Mù.'
   },
   'mountain+sun': {
     id: 'eclipse_gravity',
@@ -96,7 +96,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Nhật Thực Trọng Lực',
     shortName: 'Nhật Thực',
     color: '#a855f7',
-    desc: 'Lõi nhật thực đen-vàng hút gom toàn bộ quái thành khối cầu rồi nén nổ tan xác.'
+    desc: 'Tạo lõi nhật thực đen-vàng hút gom toàn bộ quái và bóng thành một khối cầu rồi nén nổ tan xác.'
   },
   'king+mountain': {
     id: 'planet_befall',
@@ -104,7 +104,7 @@ export const ULTIMATE_COMBOS = {
     name: 'Thiên Tinh Hóa Thạch',
     shortName: 'Hóa Thạch',
     color: '#eab308',
-    desc: 'Giáng thiên thạch Hoàng Kim hóa đá toàn màn 5s — vẽ 1 nét bất kỳ vỡ vụn cả chùm bóng.'
+    desc: 'Giáng thiên thạch Hoàng Kim hóa đá toàn màn hình 5s. Mọi quái bị hóa đá chỉ cần vẽ 1 nét bất kỳ là vỡ vụn cả chùm bóng.'
   }
 };
 
@@ -169,7 +169,7 @@ export const WIZARDS = [
   { id: 'chaos', name: 'Hỗn Loạn', cost: 800, hp: 3, palette: { robe: '#7a3eb8', hat: '#4d227a', trim: '#ff7eb6' }, desc: 'Mỗi 10 giây tự động tung 1 phép ngẫu nhiên miễn phí.' }
 ];
 
-// 36 THẺ NÂNG CẤP (6 HỆ • PHÂN ĐỘ HIẾM • CỘNG DỒN CẤP)
+// 38 THẺ NÂNG CẤP (6 HỆ • PHÂN ĐỘ HIẾM • CỘNG DỒN CẤP • GỒM HỆ NỘ)
 export const CARDS = [
   // HỆ LÔI (6)
   { id: 'chain_bolt', name: 'Tia Sét Dây Chuyền', cat: 'lightning', tag: 'Lôi', rarity: 'common', maxStack: 3, desc: 'Phá bóng có +25% mỗi cấp giật sét sang 1 bóng khác.' },
@@ -187,13 +187,14 @@ export const CARDS = [
   { id: 'bitter_wind', name: 'Hàn Phong Bất Tận', cat: 'ice', tag: 'Băng', rarity: 'common', maxStack: 2, desc: 'Tăng +35% mỗi cấp thời gian làm chậm & đóng băng.' },
   { id: 'permafrost', name: 'Băng Giá Đầu Trận', cat: 'ice', tag: 'Băng', rarity: 'rare', maxStack: 1, desc: 'Kẻ địch mới xuất hiện có 30% bị làm chậm sẵn trong 4 giây.' },
 
-  // HỆ HỎA (6)
+  // HỆ HỎA (7)
   { id: 'ember_fall', name: 'Hỏa Táng Rơi Tự Do', cat: 'fire', tag: 'Hỏa', rarity: 'common', maxStack: 2, desc: 'Địch rơi chạm đất phát nổ đốt cháy +1 bóng mỗi cấp.' },
   { id: 'inferno_ground', name: 'Biển Lửa Tàn Tro', cat: 'fire', tag: 'Hỏa+', rarity: 'rare', req: 'ember_fall', maxStack: 1, desc: 'Đốt tối đa 3 bóng và để lại vệt lửa dưới đất trong 3.5 giây.' },
   { id: 'tinder_spark', name: 'Mồi Lửa Ngầm', cat: 'fire', tag: 'Hỏa', rarity: 'common', maxStack: 3, desc: 'Bóng thường có +10% mỗi cấp biến thành Bóng Bom.' },
   { id: 'phoenix_rebirth', name: 'Phượng Hoàng Tái Sinh', cat: 'fire', tag: 'Hỏa★', rarity: 'legendary', maxStack: 1, desc: 'Hồi sinh 1 lần với 2 tim và thiêu sạch màn hình khi cạn máu.' },
   { id: 'burning_heart', name: 'Nhiệt Huyết Bùng Cháy', cat: 'fire', tag: 'Hỏa', rarity: 'rare', maxStack: 2, desc: 'Mỗi tim đã mất giúp tăng +20% điểm & Mana nhận được mỗi cấp.' },
   { id: 'pyro_wall', name: 'Bức Tường Địa Ngục', cat: 'fire', tag: 'Hỏa', rarity: 'common', maxStack: 2, desc: 'Đầu mỗi Wave tự dựng sẵn +1 lớp Tường Lửa mỗi cấp.' },
+  { id: 'battle_frenzy', name: 'Chiến Ý Sục Sôi', cat: 'fire', tag: 'Hỏa/Nộ', rarity: 'rare', maxStack: 2, desc: 'Tăng +30% mỗi cấp tốc độ tích Thanh Nộ khi phá bóng.' },
 
   // HỆ GIÓ / TRỌNG LỰC (6)
   { id: 'headwind', name: 'Gió Ngược Tầng Thấp', cat: 'wind', tag: 'Gió', rarity: 'common', maxStack: 2, desc: 'Địch rơi chậm hơn 20% mỗi cấp khi xuống nửa dưới màn hình.' },
@@ -203,7 +204,7 @@ export const CARDS = [
   { id: 'updraft', name: 'Luồng Khí Bốc Lên', cat: 'wind', tag: 'Gió', rarity: 'rare', maxStack: 1, desc: 'Cứ mỗi 12 giây thổi luồng gió hất toàn bộ địch lên 45px.' },
   { id: 'dragon_fury', name: 'Long Hồn Thức Tỉnh', cat: 'wind', tag: 'Gió★', rarity: 'legendary', maxStack: 1, desc: 'Rồng dài hơn, lượn lâu hơn và gây gấp đôi sát thương Boss.' },
 
-  // HỆ MỰC / PHÉP THUẬT / KINH TẾ (8)
+  // HỆ MỰC / PHÉP THUẬT / KINH TẾ (9)
   { id: 'double_ink', name: 'Bút Lông Nhân Đôi', cat: 'arcane', tag: 'Mực', rarity: 'rare', maxStack: 1, desc: '1 nét vẽ tính 2 lần sát thương (phá tức thì Bóng Băng).' },
   { id: 'combo_ward', name: 'Bảo Hộ Chuỗi', cat: 'arcane', tag: 'Mực', rarity: 'common', maxStack: 1, desc: 'Vẽ trượt 1 lần không bị đứt chuỗi Combo.' },
   { id: 'flame_streak', name: 'Tự Hồi Tường Lửa', cat: 'arcane', tag: 'Mực', rarity: 'rare', maxStack: 1, desc: 'Phá 25 bóng liên tiếp không trượt sẽ tự dựng Tường Lửa.' },
@@ -212,6 +213,7 @@ export const CARDS = [
   { id: 'black_market', name: 'Thẻ Chợ Đen', cat: 'arcane', tag: 'Kinh tế', rarity: 'common', maxStack: 1, desc: 'Giảm 30% giá Cửa Hàng & giảm 50% phí Đổi Thẻ (Reroll).' },
   { id: 'chest_tax', name: 'Thuế Kho Báu', cat: 'arcane', tag: 'Kinh tế', rarity: 'rare', maxStack: 1, desc: 'Rương báu tự động mở lấy vàng sau 2.5 giây mà không cần vẽ.' },
   { id: 'mana_fountain', name: 'Suối Nguồn Ma Pháp', cat: 'arcane', tag: 'Phép', rarity: 'common', maxStack: 2, desc: 'Bình thuốc hồi thêm +25 Mana mỗi cấp và giảm thêm 3s hồi chiêu.' },
+  { id: 'kanji_insight', name: 'Ngũ Hành Thông Thiên', cat: 'arcane', tag: 'Mực/Nộ★', rarity: 'legendary', maxStack: 1, desc: 'Bật Nộ hiện 4/5 Hán tự (thay vì 3) và hoàn ngay +15% Nộ sau khi tung Tuyệt Kỹ.' },
 
   // NGUYỀN RỦA / ĐÁNH ĐỔI (4)
   { id: 'dark_pact', name: 'Giao Kèo Bóng Tối', cat: 'risk', tag: 'Đánh đổi', rarity: 'rare', maxStack: 1, desc: 'Xóa vĩnh viễn Z và O khỏi ván chơi, nhưng địch +1 bóng.' },
@@ -220,7 +222,7 @@ export const CARDS = [
   { id: 'tower_guard', name: 'Cận Vệ Pháo Đài', cat: 'risk', tag: 'Đánh đổi', rarity: 'common', maxStack: 2, desc: 'Tăng +1 tim tối đa & hồi ngay 1 tim, nhưng giảm 20% vàng nhận được.' }
 ];
 
-// 16 CỔ VẬT HIẾM
+// 18 CỔ VẬT HIẾM (GỒM 2 CỔ VẬT HỆ NỘ)
 export const RELICS = [
   { id: 'broken_hourglass', icon: '⏳', name: 'Đồng Hồ Cát Vỡ', desc: 'Tự làm chậm 3s khi địch rơi qua 80% chiều cao (CD 20s).' },
   { id: 'kaleidoscope', icon: '🔮', name: 'Kính Vạn Hoa', desc: 'Mỗi 15 bóng vỡ, mọi ký hiệu khó tự biến thành — hoặc | trong 4s.' },
@@ -237,7 +239,9 @@ export const RELICS = [
   { id: 'ancient_hat', icon: '🎩', name: 'Mũ Pháp Sư Cổ', desc: 'Đầu mỗi Wave tự động kích hoạt 1 phép ngẫu nhiên miễn phí.' },
   { id: 'pocket_watch', icon: '⏱️', name: 'Đồng Hồ Bỏ Túi', desc: 'Giảm 25% thời gian hồi chiêu (Cooldown) của mọi phép.' },
   { id: 'dragon_scale', icon: '🐉', name: 'Vảy Rồng Đỏ', desc: 'Mỗi kẻ địch bị hạ bằng phép Công phá rớt thêm +5 vàng.' },
-  { id: 'wind_chime', icon: '🎐', name: 'Chuông Gió Cổ', desc: 'Boss rơi chậm hơn 20% và bị đẩy lùi thêm +15px mỗi khi trúng chuỗi.' }
+  { id: 'wind_chime', icon: '🎐', name: 'Chuông Gió Cổ', desc: 'Boss rơi chậm hơn 20% và bị đẩy lùi thêm +15px mỗi khi trúng chuỗi.' },
+  { id: 'rage_seal', icon: '🔥', name: 'Ấn Cuồng Nộ', desc: 'Vào Wave Boss tự động đầy 100% Nộ; đầu mỗi Wave thường nhận sẵn +20% Nộ.' },
+  { id: 'blood_ink', icon: '🩸', name: 'Mực Huyết', desc: 'Tăng thời gian Slow-mo khi bật Nộ thêm +2 giây (7s) và hoàn 55% Nộ nếu hủy/hết giờ.' }
 ];
 
 export const ENCHANTS = [
