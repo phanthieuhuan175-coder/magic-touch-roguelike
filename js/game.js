@@ -11,6 +11,10 @@ import {
   spawnEnemy, spawnBoss, damageBoss, updateBoss, updateEnemies,
   drawEnemy, drawBoss, pickRandomSym
 } from './enemies.js';
+import {
+  triggerUltimate, updateUltimates, drawUltimatesUnder, drawUltimatesOver,
+  handleJhinPointerDown, handleJhinPointerMove, handleJhinPointerUp
+} from './ultimates.js';
 import { UIController } from './ui.js';
 
 const SAVE_META_KEY = 'mt_meta_v1';
@@ -57,7 +61,6 @@ class ArcaneTouchGame {
     this.drawSlowTimer = 0;
     this.activePointer = null;
 
-    // Cảm ứng Nộ: Double-tap bầu trời & vùng bấm nút Ấn Ký / Hủy / Xóa nét
     this.lastTapTime = 0;
     this.lastTapPos = null;
     this.rageBtnRect = null;
@@ -157,7 +160,6 @@ class ArcaneTouchGame {
       combo: 0, streak: 0, staticDraws: 0, missShieldUsed: false,
       kaleidoCount: 0, brokenHourglassCd: 0, chaosTimer: 10, updraftTimer: 12,
 
-      // Trạng thái Chế độ Nộ (Vẽ 2/3 Hán tự ngẫu nhiên)
       rageMode: {
         active: false,
         timeLeft: 0,
@@ -172,6 +174,8 @@ class ArcaneTouchGame {
         statusTimer: 0
       },
       ultBanner: null,
+      jhinStage: null,
+      ultimates: [],
 
       enemies: [], falling: [], hazards: [], boss: null,
       cooldowns: {},
@@ -211,12 +215,13 @@ class ArcaneTouchGame {
   setupWave(num) {
     const r = this.run;
     r.wave = num;
-    r.enemies = []; r.falling = []; r.hazards = []; r.boss = null;
+    r.enemies = []; r.falling = []; r.hazards = []; r.ultimates = []; r.boss = null;
     r.waveSpawned = 0; r.waveClearDelay = 0; r.spawnTimer = 0.6;
     r.timers.bossGravity = 0; r.timers.spellLock = 0;
     r.rageMode.active = false;
     r.rageMode.strokes = [];
     r.rageMode.currentStroke = [];
+    r.jhinStage = null;
 
     const startWall = (r.wizardId === 'pyro' ? 1 : 0) + this.cardCount('pyro_wall');
     if (startWall > 0) r.fireWall = Math.max(r.fireWall, startWall);
@@ -256,7 +261,6 @@ class ArcaneTouchGame {
     const r = this.run;
     if (!r || r.rage < 100 || r.rageMode.active) return;
 
-    // Chọn ngẫu nhiên 3 trong 5 Hán tự (Roguelike xoay bài)
     const shuffled = [...RAGE_KANJI].sort(() => Math.random() - 0.5);
     const rm = r.rageMode;
     rm.active = true;
@@ -327,49 +331,10 @@ class ArcaneTouchGame {
     }
 
     if (rm.selected.length >= 2) {
-      this.triggerUltimatePlaceholder(rm.selected[0], rm.selected[1]);
+      triggerUltimate(this, rm.selected[0], rm.selected[1]);
       return true;
     }
     return false;
-  }
-
-  // Placeholder cho Chặng 1: xác nhận đúng combo 1/10 Tuyệt Kỹ + hiệu ứng test
-  // (Sẽ thay bằng js/ultimates.js ở Chặng 2)
-  triggerUltimatePlaceholder(id1, id2) {
-    const r = this.run;
-    const rm = r.rageMode;
-    const combo = getUltimateCombo(id1, id2);
-    const k1 = KANJI_MAP[id1];
-    const k2 = KANJI_MAP[id2];
-
-    rm.active = false;
-    rm.strokes = [];
-    rm.currentStroke = [];
-    rm.commitTimer = 0;
-    r.rage = 0;
-    this.drawing = false;
-    this.activePointer = null;
-
-    if (!combo) return;
-
-    this.castAnim = 0.6;
-    this.sfx.explode();
-    this.sfx.spell();
-    this.vibrate([30, 20, 65]);
-    this.vfx.hitStop = 0.14;
-    this.vfx.addShake(16);
-    this.vfx.addFlash(combo.color, 0.55);
-    this.vfx.ring(this.w / 2, this.h * 0.42, 240, combo.color, 0.5);
-    this.vfx.burst(this.w / 2, this.h * 0.42, combo.color, 34, 230);
-
-    r.ultBanner = {
-      title: combo.name.toUpperCase(),
-      pairText: `${k1.char} (${k1.name}) + ${k2.char} (${k2.name})`,
-      desc: combo.desc,
-      color: combo.color,
-      timer: 2.8,
-      maxTimer: 2.8
-    };
   }
 
   hitRect(p, rect) {
@@ -412,18 +377,27 @@ class ArcaneTouchGame {
         this.activePointer = e.pointerId;
         this.canvas.setPointerCapture(e.pointerId);
         this.drawing = true;
-        rm.commitTimer = 0; // Đang thêm nét mới -> tạm dừng đếm chốt chữ
+        rm.commitTimer = 0;
         rm.currentStroke = [pos];
         return;
       }
 
-      // 2. Nút ấn ký kích hoạt Nộ ngay trên tường đá
+      // 2. Đang trong Sân Khấu Tử Thần (Jhin 4 phát bắn tỉa)
+      if (r.jhinStage) {
+        this.activePointer = e.pointerId;
+        this.canvas.setPointerCapture(e.pointerId);
+        this.drawing = true;
+        handleJhinPointerDown(this, pos);
+        return;
+      }
+
+      // 3. Nút ấn ký kích hoạt Nộ ngay trên tường đá
       if (r.rage >= 100 && this.hitRect(pos, this.rageBtnRect)) {
         this.activateRageMode();
         return;
       }
 
-      // 3. Chế độ vẽ 1 nét thường ($1)
+      // 4. Chế độ vẽ 1 nét thường ($1)
       if (r.timers.stun > 0) return;
       this.activePointer = e.pointerId;
       this.canvas.setPointerCapture(e.pointerId);
@@ -441,6 +415,11 @@ class ArcaneTouchGame {
       if (rm.active) {
         const last = rm.currentStroke[rm.currentStroke.length - 1];
         if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 4) rm.currentStroke.push(p);
+        return;
+      }
+
+      if (this.run.jhinStage) {
+        handleJhinPointerMove(this, p);
         return;
       }
 
@@ -466,6 +445,13 @@ class ArcaneTouchGame {
         return;
       }
 
+      if (this.run.jhinStage) {
+        handleJhinPointerUp(this, getPos(e));
+        this.stroke = [];
+        this.ui.updateHUD();
+        return;
+      }
+
       this.processStroke(this.stroke, (performance.now() - this.drawStart) / 1000);
       this.stroke = [];
     };
@@ -478,7 +464,6 @@ class ArcaneTouchGame {
     const r = this.run;
     if (!r || pts.length < 1) return;
 
-    // Kiểm tra nhấn đúp (Double-Tap) trên bầu trời để bật Nộ mà không làm đứt Combo
     let strokeLen = 0;
     for (let i = 1; i < pts.length; i++) {
       strokeLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
@@ -544,16 +529,41 @@ class ArcaneTouchGame {
     }
 
     let hitSomething = false;
-    if (r.boss && r.boss.combo[r.boss.comboIdx] === id) {
+    if (r.boss && (r.boss.combo[r.boss.comboIdx] === id || r.boss.petrified > 0)) {
       hitSomething = true;
       r.boss.comboIdx++;
       this.sfx.pop(r.combo + 3);
-      this.vfx.beam(this.w / 2 + 16, this.groundY - 46, r.boss.x, r.boss.y, '#c77dff', true, 0.25);
+      this.vfx.beam(
+        this.w / 2 + 16, this.groundY - 46, r.boss.x, r.boss.y,
+        r.boss.petrified > 0 ? '#eab308' : '#c77dff', true, 0.25
+      );
       if (r.boss.comboIdx >= r.boss.combo.length) damageBoss(this, 1);
     }
 
-    const hitCount = this.popBySymbol(id);
+    let hitCount = this.popBySymbol(id);
     if (hitCount > 0) hitSomething = true;
+
+    // Thiên Tinh Hóa Thạch (Zhongli): Quái bị hóa đá chỉ cần vẽ 1 nét bất kỳ là vỡ vụn cả chùm bóng!
+    const petrifiedList = r.enemies
+      .filter((e) => e.petrified > 0 && e.balloons.length > 0)
+      .sort((a, b) => b.y - a.y);
+    if (petrifiedList.length > 0) {
+      hitSomething = true;
+      const target = petrifiedList[0];
+      const tx = target.x, ty = target.y;
+      this.sfx.explode();
+      this.vfx.beam(this.w / 2 + 16, this.groundY - 46, tx, ty, '#eab308', true, 0.24);
+      this.vfx.ring(tx, ty, 98, '#fde047', 0.34);
+      this.vfx.burst(tx, ty, '#eab308', 22, 165);
+      this.vfx.floatText(tx, ty - 20, '🗿 VỠ VỤN!', '#fde047', 14);
+      for (const en of [...petrifiedList]) {
+        if (Math.hypot(en.x - tx, en.y - ty) <= 95) {
+          hitCount += en.balloons.length;
+          en.balloons = [];
+          this.dropEnemy(en, true);
+        }
+      }
+    }
 
     if (hitSomething) {
       r.combo += Math.max(1, hitCount);
@@ -634,7 +644,7 @@ class ArcaneTouchGame {
     return popped;
   }
 
-  // source: 'draw' | 'spell' | 'chain'
+  // source: 'draw' | 'spell' | 'chain' | 'ultimate'
   damageBalloon(en, idx, dmg = 1, source = 'draw') {
     const r = this.run;
     const b = en.balloons[idx];
@@ -668,9 +678,11 @@ class ArcaneTouchGame {
     r.score += Math.round(10 * scoreMult);
     r.mana = Math.min(100, r.mana + (r.wizardId === 'chrono' ? 4.8 : 6) * (r.timers.midas > 0 ? 2 : 1) * burnBonus);
 
-    // Tích Thanh Nộ theo bóng vỡ & chuỗi Combo
-    const comboMult = 1 + Math.min(2.5, r.combo * BALANCE.rageComboScale);
-    this.addRage(BALANCE.ragePopBase * comboMult);
+    // Không tự tích lại Thanh Nộ từ chính sát thương của Tuyệt Kỹ
+    if (source !== 'ultimate') {
+      const comboMult = 1 + Math.min(2.5, r.combo * BALANCE.rageComboScale);
+      this.addRage(BALANCE.ragePopBase * comboMult);
+    }
 
     if (r.timers.midas > 0) this.addGold(3 * (r.timers.unicorn > 0 && en.y < this.groundY * 0.62 ? 2 : 1), bx, by);
 
@@ -693,7 +705,7 @@ class ArcaneTouchGame {
     const allowChain = source === 'draw';
     if (b.type === 'bomb') {
       this.sfx.explode(); this.vfx.ring(bx, by, 98, '#ff7043', 0.32); this.vfx.addShake(8);
-      this.explodeRadius(bx, by, 98, 'chain');
+      this.explodeRadius(bx, by, 98, source === 'ultimate' ? 'ultimate' : 'chain');
     } else if (b.type === 'ice') {
       this.chillRadius(bx, by, 105);
     }
@@ -715,7 +727,9 @@ class ArcaneTouchGame {
       this.chainPopNearest(bx, by, jumps, '#ffe066', false, this.hasCard('storm_surge'), arcDmg);
     }
 
-    if (!en.balloons.some((bl) => bl.type !== 'trap')) this.dropEnemy(en, source === 'spell');
+    if (!en.balloons.some((bl) => bl.type !== 'trap')) {
+      this.dropEnemy(en, source === 'spell' || source === 'ultimate');
+    }
     return true;
   }
 
@@ -840,13 +854,11 @@ class ArcaneTouchGame {
     const r = this.run;
     const rm = r.rageMode;
 
-    // Cập nhật banner Tuyệt Kỹ (Chặng 1)
     if (r.ultBanner) {
       r.ultBanner.timer -= rawDt;
       if (r.ultBanner.timer <= 0) r.ultBanner = null;
     }
 
-    // Cập nhật bộ đếm thời gian Slow-mo & tự chốt chữ Hán tự
     if (rm.active) {
       rm.timeLeft -= rawDt;
       if (rm.statusTimer > 0) rm.statusTimer = Math.max(0, rm.statusTimer - rawDt);
@@ -857,7 +869,6 @@ class ArcaneTouchGame {
       }
 
       if (rm.active && rm.timeLeft <= 0) {
-        // Nỗ lực chốt lần cuối nếu người chơi đang viết dở nét
         if (rm.strokes.length > 0) this.commitRageKanji();
         if (rm.active) this.cancelRageMode(BALANCE.rageRefundFail, '⏱ Hết giờ Nộ!');
       }
@@ -866,6 +877,8 @@ class ArcaneTouchGame {
     let drawScale = 1;
     if (rm.active) {
       drawScale = BALANCE.rageSlowScale;
+    } else if (r.jhinStage) {
+      drawScale = 0.25;
     } else if (this.drawing && this.settings.drawSlowMo && this.drawSlowTimer > 0) {
       this.drawSlowTimer -= rawDt;
       drawScale = 0.8;
@@ -913,6 +926,7 @@ class ArcaneTouchGame {
     updateBoss(this, dt);
     updateEnemies(this, dt);
     updateHazards(this, dt);
+    updateUltimates(this, rawDt);
 
     const emberLv = this.cardCount('ember_fall');
     const impactLv = this.cardCount('heavy_impact');
@@ -946,7 +960,6 @@ class ArcaneTouchGame {
     this.vfx.addShake(14); this.vfx.addFlash('#ff4d6d', 0.45);
     this.pushAllEnemiesUp(75, '#ff4d6d');
 
-    // Mất tim cộng thẳng +20% Nộ (cảm giác dồn chân tường lật kèo)
     this.addRage(BALANCE.rageHurtGain);
     this.vfx.floatText(this.w / 2, this.groundY - 76, `🔥 +${BALANCE.rageHurtGain}% NỘ!`, '#fb923c', 14);
 
@@ -979,6 +992,8 @@ class ArcaneTouchGame {
   onWaveCleared() {
     const r = this.run;
     r.rageMode.active = false;
+    r.jhinStage = null;
+    r.ultimates = [];
     if (this.hasRelic('golden_pouch') && r.gold > 0) {
       const interest = Math.min(150, Math.floor(r.gold * 0.15));
       if (interest > 0) {
@@ -1003,6 +1018,8 @@ class ArcaneTouchGame {
     this.state = 'GAMEOVER';
     const r = this.run;
     r.rageMode.active = false;
+    r.jhinStage = null;
+    r.ultimates = [];
     this.meta.gold += r.gold;
     let isNewBest = false;
     if (!r.cheated && r.score > this.meta.highScore) { this.meta.highScore = r.score; isNewBest = true; }
@@ -1066,6 +1083,8 @@ class ArcaneTouchGame {
       }
 
       drawHazardsUnder(this, ctx);
+      drawUltimatesUnder(this, ctx);
+
       for (const en of r.enemies) drawEnemy(this, ctx, en);
 
       for (const f of r.falling) {
@@ -1076,17 +1095,16 @@ class ArcaneTouchGame {
 
       if (r.boss) drawBoss(this, ctx, r.boss);
       drawHazardsOver(this, ctx);
+      drawUltimatesOver(this, ctx);
 
-      // Thanh Nộ trên mép tường đá
       this.drawRageBar(ctx);
     }
 
     this.vfx.drawEffects(ctx, w, h);
 
-    // Giao diện chế độ Nộ (Vòng cung 3/5 Hán tự & vệt mực đa nét)
     if (r?.rageMode.active) {
       this.drawRageOverlay(ctx);
-    } else if (this.drawing && this.stroke.length > 1) {
+    } else if (!r?.jhinStage && this.drawing && this.stroke.length > 1) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -1096,7 +1114,6 @@ class ArcaneTouchGame {
       ctx.restore();
     }
 
-    // Banner hiển thị Tuyệt Kỹ vừa ghép (Chặng 1 Test)
     if (r?.ultBanner) this.drawUltBanner(ctx, r.ultBanner);
 
     if (r?.timers.stun > 0) {
@@ -1113,11 +1130,9 @@ class ArcaneTouchGame {
     const isFull = r.rage >= 100 && !r.rageMode.active;
 
     ctx.save();
-    // Khung nền thanh Nộ
     ctx.fillStyle = 'rgba(10, 14, 26, 0.88)';
     ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
 
-    // Dải màu đỏ-cam-vàng
     if (pct > 0) {
       const grad = ctx.createLinearGradient(bx, by, bx + bw, by);
       grad.addColorStop(0, '#dc2626');
@@ -1127,7 +1142,6 @@ class ArcaneTouchGame {
       ctx.fillRect(bx, by, bw * pct, bh);
     }
 
-    // Viền phát sáng khi đầy 100%
     ctx.strokeStyle = isFull ? '#fde047' : 'rgba(249, 115, 22, 0.55)';
     ctx.lineWidth = isFull ? 1.8 : 1;
     ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
@@ -1142,7 +1156,6 @@ class ArcaneTouchGame {
       ctx.fillRect(bx - 2, by - 3, bw + 4, bh + 6);
       ctx.restore();
 
-      // Nút ấn ký nổi dễ bấm trên điện thoại
       const btnW = 166, btnH = 22;
       const btnX = (this.w - btnW) / 2;
       const btnY = by - 6;
@@ -1178,11 +1191,9 @@ class ArcaneTouchGame {
     const w = this.w, gy = this.groundY;
 
     ctx.save();
-    // Phủ nền tối kiểu bùa chú phương Đông
     ctx.fillStyle = 'rgba(10, 6, 20, 0.68)';
     ctx.fillRect(0, 0, w, gy);
 
-    // Vòng pháp trận mờ xoay chậm giữa bầu trời
     const cx = w / 2, cy = gy * 0.56;
     ctx.save();
     ctx.translate(cx, cy);
@@ -1194,7 +1205,6 @@ class ArcaneTouchGame {
     ctx.beginPath(); ctx.arc(0, 0, 78, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
 
-    // Thanh đếm ngược Slow-mo (trên cùng vùng trời)
     const barW = 220, barX = (w - barW) / 2, barY = 74;
     const ratio = Math.max(0, rm.timeLeft / rm.maxTime);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
@@ -1209,7 +1219,6 @@ class ArcaneTouchGame {
     ctx.fillStyle = '#fef08a';
     ctx.fillText(`⏳ ẤN KÝ NỘ • ${rm.timeLeft.toFixed(1)}s  (${rm.selected.length}/2 chữ)`, w / 2, barY - 6);
 
-    // Vòng cung 3 Hán tự ngẫu nhiên (chọn 2/3)
     const arcPositions = [
       { x: 76, y: 142 },
       { x: 180, y: 122 },
@@ -1224,7 +1233,6 @@ class ArcaneTouchGame {
       const rad = 31;
 
       ctx.save();
-      // Đĩa bùa tròn
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, rad, 0, Math.PI * 2);
       ctx.fillStyle = picked ? 'rgba(250, 204, 21, 0.28)' : 'rgba(15, 23, 42, 0.85)';
@@ -1238,19 +1246,16 @@ class ArcaneTouchGame {
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      // Chữ Hán to rõ
       ctx.font = 'bold 34px "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = picked ? '#fef08a' : '#ffffff';
       ctx.fillText(k.char, pos.x, pos.y + 1);
 
-      // Tên âm Hán Việt + dấu tick nếu đã chọn
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.fillStyle = picked ? '#fde047' : k.color;
       ctx.fillText(picked ? `✓ ${k.name}` : k.name, pos.x, pos.y + rad + 12);
 
-      // Sau khi chọn chữ 1 -> hiện gợi ý tên Tuyệt Kỹ dưới 2 chữ còn lại!
       if (firstPick && !picked) {
         const preview = getUltimateCombo(firstPick, kid);
         if (preview) {
@@ -1262,7 +1267,6 @@ class ArcaneTouchGame {
       ctx.restore();
     });
 
-    // Trạng thái / Nhắc nhở viết chữ
     if (rm.statusText) {
       ctx.font = 'bold 12px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -1270,7 +1274,6 @@ class ArcaneTouchGame {
       ctx.fillText(rm.statusText, w / 2, 198);
     }
 
-    // Vẽ các nét Hán tự đã đặt tay (nhiều nét rời) + nét đang kéo
     const drawBrush = (pts) => {
       if (pts.length < 2) return;
       ctx.save();
@@ -1294,7 +1297,6 @@ class ArcaneTouchGame {
     rm.strokes.forEach(drawBrush);
     drawBrush(rm.currentStroke);
 
-    // Thanh báo đang tự chốt chữ sau khi nhấc tay
     if (!this.drawing && rm.commitTimer > 0 && rm.strokes.length > 0) {
       const delay = this.settings.kanjiCommitDelay || 0.42;
       const prog = Math.min(1, 1 - rm.commitTimer / delay);
@@ -1313,7 +1315,6 @@ class ArcaneTouchGame {
       ctx.fillText('Viết nét rời thoải mái vào giữa trời (tự chốt khi nhấc tay)', w / 2, gy - 56);
     }
 
-    // 2 nút phụ tiện lợi: Xóa nét & Hủy Nộ
     const btnY = gy - 36, btnH = 26;
     this.rageClearRect = { x: 24, y: btnY, w: 96, h: btnH };
     this.rageCancelRect = { x: w - 120, y: btnY, w: 96, h: btnH };
@@ -1339,17 +1340,17 @@ class ArcaneTouchGame {
   }
 
   drawUltBanner(ctx, b) {
-    const alpha = Math.min(1, b.timer * 2.2);
+    const alpha = Math.min(1, b.timer * 2.4);
     const w = this.w;
-    const boxY = this.h * 0.28;
+    const boxY = this.h * 0.25;
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(9, 13, 26, 0.90)';
-    ctx.fillRect(16, boxY, w - 32, 84);
+    ctx.fillStyle = 'rgba(9, 13, 26, 0.88)';
+    ctx.fillRect(22, boxY, w - 44, 58);
     ctx.strokeStyle = b.color;
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(16, boxY, w - 32, 84);
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(22, boxY, w - 44, 58);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = b.color;
@@ -1357,13 +1358,8 @@ class ArcaneTouchGame {
     ctx.fillText(`⚡ ${b.title} ⚡`, w / 2, boxY + 24);
 
     ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 12px system-ui, sans-serif';
-    ctx.fillText(`${b.pairText}  •  [Chặng 1 Test OK]`, w / 2, boxY + 45);
-
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '10px system-ui, sans-serif';
-    const desc = b.desc.length > 54 ? `${b.desc.slice(0, 52)}...` : b.desc;
-    ctx.fillText(desc, w / 2, boxY + 66);
+    ctx.font = 'bold 11.5px system-ui, sans-serif';
+    ctx.fillText(b.pairText, w / 2, boxY + 44);
     ctx.restore();
   }
 
