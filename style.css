@@ -670,3 +670,52 @@ html, body {
   border-color: var(--river);
   color: #fff;
 }
+
+/* === BÍ KÍP 5 TAB & TUYỆT KỸ HÁN TỰ (CHẶNG 3) === */
+.tabs.tabs-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+}
+.tabs.tabs-5 .tab-btn {
+  padding: 7px 1px;
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.codex-rage-tip {
+  background: rgba(249, 115, 22, 0.12);
+  border: 1px solid rgba(251, 146, 60, 0.45);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: #fde68a;
+  line-height: 1.4;
+  margin-bottom: 8px;
+}
+
+.codex-ult-badge {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  background: #080e1a;
+  border: 1.5px solid #415982;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-family: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  font-size: 19px;
+  font-weight: 900;
+}
+.codex-ult-badge small {
+  font-size: 11px;
+  color: var(--muted);
+  font-family: system-ui, sans-serif;
+}
+
+.btn-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
