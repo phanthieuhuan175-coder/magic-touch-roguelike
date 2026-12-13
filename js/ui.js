@@ -1,6 +1,6 @@
 import { openCodexModal } from './codex.js';
 import {
-  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, CARDS, RELICS, ENCHANTS, BACKGROUNDS
+  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, CARDS, RELICS, ENCHANTS, BACKGROUNDS, RAGE_KANJI
 } from './config.js';
 import { drawGesturePreview } from './gestures.js';
 import { availableBalloonSymbols } from './enemies.js';
@@ -446,50 +446,211 @@ export class UIController {
         if (g.run) { g.run.gold += 500; g.markCheated(); }
         g.sfx.coin(); this.updateHUD();
       };
-    } else if (tab === 'calibrate') {
-      const allSyms = [
-        ...REGULAR_SYMBOLS.map((s) => ({ id: s.id, label: `Bóng: ${s.name} (${s.label})` })),
-        { id: TRAP_SYMBOL.id, label: `Bẫy: ${TRAP_SYMBOL.name} (L)` },
-        ...SPELLS.map((s) => ({ id: s.id, label: `Phép: ${s.name} (${s.sym})` }))
-      ];
+  } else if (tab === 'calibrate') {
+      const kanjiMap = Object.fromEntries(RAGE_KANJI.map((k) => [k.id, k]));
       body.innerHTML = `
         <select id="cal-select" style="width:100%;padding:8px;border-radius:8px;background:#111c31;color:#fff;border:1px solid #2b446e;">
-          ${allSyms.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}
+          <optgroup label="🔥 5 Hán tự Tuyệt Kỹ (Đa nét)">
+            ${RAGE_KANJI.map((k) => `<option value="kanji:${k.id}">Hán tự: ${k.char} (${k.name})</option>`).join('')}
+          </optgroup>
+          <optgroup label="🎈 Bóng thường & Bẫy (1 nét)">
+            ${REGULAR_SYMBOLS.map((s) => `<option value="${s.id}">Bóng: ${s.name} (${s.label})</option>`).join('')}
+            <option value="${TRAP_SYMBOL.id}">Bẫy: ${TRAP_SYMBOL.name} (L)</option>
+          </optgroup>
+          <optgroup label="✨ 15 Phép thuật (1 nét)">
+            ${SPELLS.map((s) => `<option value="${s.id}">Phép: ${s.name} (${s.sym})</option>`).join('')}
+          </optgroup>
         </select>
-        <div class="choice-desc" style="margin-top:6px;">Vẽ 1 nét theo tay bạn vào khung dưới để lưu mẫu:</div>
+        <div id="cal-hint" class="choice-desc" style="margin-top:6px;"></div>
         <canvas id="cal-pad" class="calib-pad" width="320" height="165"></canvas>
+        <div id="cal-kanji-actions" class="btn-row-3 hidden" style="margin-bottom:7px;">
+          <button id="cal-k-save" class="btn btn-amber">💾 Lưu mẫu</button>
+          <button id="cal-k-test" class="btn btn-ghost">🧪 Test thử</button>
+          <button id="cal-k-clear" class="btn btn-ghost">↺ Xóa khung</button>
+        </div>
         <div class="btn-row">
           <button id="cal-reset-one" class="btn btn-ghost">Khôi phục nét này</button>
           <button id="cal-reset-all" class="btn btn-danger">Khôi phục tất cả</button>
         </div>
         <div id="cal-status" class="choice-desc" style="margin-top:6px;text-align:center;"></div>
       `;
+
       const sel = document.getElementById('cal-select');
+      const hint = document.getElementById('cal-hint');
       const pad = document.getElementById('cal-pad');
       const pctx = pad.getContext('2d');
+      const kActions = document.getElementById('cal-kanji-actions');
       const status = document.getElementById('cal-status');
-      const showCurrent = () => drawGesturePreview(pad, g.recognizer, sel.value, '#58a6ff');
-      sel.onchange = showCurrent; showCurrent();
 
-      let pts = [], down = false;
+      let pts = [];
+      let kanjiStrokes = [];
+      let down = false;
+
+      const isKanjiMode = () => sel.value.startsWith('kanji:');
+      const currentKanjiId = () => sel.value.slice(6);
+
+      const drawKanjiPad = () => {
+        const k = kanjiMap[currentKanjiId()];
+        pctx.clearRect(0, 0, pad.width, pad.height);
+        // Chữ Hán mờ làm mẫu căn tay ở giữa khung
+        pctx.save();
+        pctx.font = 'bold 124px "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif';
+        pctx.textAlign = 'center';
+        pctx.textBaseline = 'middle';
+        pctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+        pctx.fillText(k.char, pad.width / 2, pad.height / 2 + 4);
+        if (g.kanjiRecognizer.custom[k.id]) {
+          pctx.font = 'bold 10px system-ui, sans-serif';
+          pctx.fillStyle = '#4ade80';
+          pctx.textAlign = 'right';
+          pctx.fillText('★ Đã có mẫu tay riêng', pad.width - 8, 14);
+        }
+        pctx.restore();
+
+        // Vẽ các nét rời đã viết + nét đang kéo
+        const all = down && pts.length > 1 ? [...kanjiStrokes, pts] : kanjiStrokes;
+        pctx.save();
+        pctx.lineCap = 'round';
+        pctx.lineJoin = 'round';
+        pctx.strokeStyle = '#fb923c';
+        pctx.lineWidth = 5;
+        for (const st of all) {
+          if (st.length < 2) continue;
+          pctx.beginPath();
+          st.forEach((p, i) => (i === 0 ? pctx.moveTo(p.x, p.y) : pctx.lineTo(p.x, p.y)));
+          pctx.stroke();
+        }
+        pctx.restore();
+      };
+
+      const refreshView = () => {
+        pts = [];
+        kanjiStrokes = [];
+        down = false;
+        status.textContent = '';
+        if (isKanjiMode()) {
+          const k = kanjiMap[currentKanjiId()];
+          kActions.classList.remove('hidden');
+          hint.innerHTML = `Viết chữ <b>${k.char} (${k.name})</b> bằng nhiều nét rời (2–4 nét), sau đó bấm <b>Lưu mẫu</b> hoặc <b>Test thử</b>:`;
+          drawKanjiPad();
+        } else {
+          kActions.classList.add('hidden');
+          hint.textContent = 'Vẽ 1 nét liền theo tay bạn vào khung dưới để lưu mẫu:';
+          drawGesturePreview(pad, g.recognizer, sel.value, '#58a6ff');
+        }
+      };
+
+      sel.onchange = refreshView;
+      refreshView();
+
       const gp = (e) => {
         const rect = pad.getBoundingClientRect();
-        return { x: ((e.clientX - rect.left) / rect.width) * pad.width, y: ((e.clientY - rect.top) / rect.height) * pad.height };
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * pad.width,
+          y: ((e.clientY - rect.top) / rect.height) * pad.height
+        };
       };
-      pad.onpointerdown = (e) => { down = true; pts = [gp(e)]; pad.setPointerCapture(e.pointerId); pctx.clearRect(0, 0, pad.width, pad.height); };
+
+      pad.onpointerdown = (e) => {
+        down = true;
+        pts = [gp(e)];
+        pad.setPointerCapture(e.pointerId);
+        if (isKanjiMode()) drawKanjiPad();
+        else pctx.clearRect(0, 0, pad.width, pad.height);
+      };
+
       pad.onpointermove = (e) => {
         if (!down) return;
         pts.push(gp(e));
-        pctx.clearRect(0, 0, pad.width, pad.height);
-        pctx.strokeStyle = '#e69d52'; pctx.lineWidth = 4; pctx.lineCap = 'round';
-        pctx.beginPath(); pts.forEach((p, i) => (i === 0 ? pctx.moveTo(p.x, p.y) : pctx.lineTo(p.x, p.y))); pctx.stroke();
+        if (isKanjiMode()) {
+          drawKanjiPad();
+        } else {
+          pctx.clearRect(0, 0, pad.width, pad.height);
+          pctx.strokeStyle = '#e69d52';
+          pctx.lineWidth = 4;
+          pctx.lineCap = 'round';
+          pctx.beginPath();
+          pts.forEach((p, i) => (i === 0 ? pctx.moveTo(p.x, p.y) : pctx.lineTo(p.x, p.y)));
+          pctx.stroke();
+        }
       };
-      pad.onpointerup = () => {
-        if (!down) return; down = false;
-        if (pts.length >= 4) { g.recognizer.saveCustom(sel.value, pts); g.sfx.coin(); status.textContent = '✓ Đã lưu mẫu vẽ tay!'; showCurrent(); }
+
+      const finishStroke = () => {
+        if (!down) return;
+        down = false;
+        if (isKanjiMode()) {
+          if (pts.length >= 2) kanjiStrokes.push(pts);
+          pts = [];
+          drawKanjiPad();
+          status.textContent = `Đã vẽ ${kanjiStrokes.length} nét — Tiếp tục viết nét kế, hoặc bấm Lưu / Test thử.`;
+        } else if (pts.length >= 4) {
+          g.recognizer.saveCustom(sel.value, pts);
+          g.sfx.coin();
+          status.textContent = '✓ Đã lưu mẫu vẽ tay 1 nét!';
+          drawGesturePreview(pad, g.recognizer, sel.value, '#58a6ff');
+        }
       };
-      document.getElementById('cal-reset-one').onclick = () => { g.recognizer.resetCustom(sel.value); status.textContent = 'Đã khôi phục nét này.'; showCurrent(); };
-      document.getElementById('cal-reset-all').onclick = () => { g.recognizer.resetCustom(null); status.textContent = 'Đã khôi phục toàn bộ.'; showCurrent(); };
+
+      pad.onpointerup = finishStroke;
+      pad.onpointercancel = finishStroke;
+
+      document.getElementById('cal-k-save').onclick = () => {
+        if (kanjiStrokes.length < 2) {
+          g.sfx.trap();
+          status.textContent = 'Cần viết ít nhất 2 nét rời trước khi lưu!';
+          return;
+        }
+        const kid = currentKanjiId();
+        g.kanjiRecognizer.saveCustom(kid, kanjiStrokes);
+        kanjiStrokes = [];
+        g.sfx.coin();
+        drawKanjiPad();
+        status.textContent = `✓ Đã lưu nét tay riêng cho chữ ${kanjiMap[kid].char} (${kanjiMap[kid].name})!`;
+      };
+
+      document.getElementById('cal-k-test').onclick = () => {
+        if (kanjiStrokes.length < 2) {
+          g.sfx.trap();
+          status.textContent = 'Hãy viết xong cả chữ (2–4 nét) rồi bấm Test thử.';
+          return;
+        }
+        const res = g.kanjiRecognizer.recognize(kanjiStrokes, RAGE_KANJI.map((k) => k.id));
+        if (!res) {
+          g.sfx.trap();
+          status.textContent = '✕ Chưa nhận diện được — Thử viết rõ nét hơn hoặc bấm Lưu mẫu.';
+        } else {
+          const hit = kanjiMap[res.id];
+          const ok = res.id === currentKanjiId();
+          g.sfx.pop(ok ? 5 : 1);
+          status.textContent = `${ok ? '✓ KHỚP CHÍNH XÁC' : '⚠ Nhận nhầm thành'}: ${hit.char} (${hit.name}) • Độ khớp ${Math.round(res.score * 100)}%`;
+        }
+      };
+
+      document.getElementById('cal-k-clear').onclick = () => {
+        kanjiStrokes = [];
+        pts = [];
+        drawKanjiPad();
+        status.textContent = 'Đã xóa khung vẽ.';
+      };
+
+      document.getElementById('cal-reset-one').onclick = () => {
+        if (isKanjiMode()) {
+          g.kanjiRecognizer.resetCustom(currentKanjiId());
+          refreshView();
+          status.textContent = 'Đã khôi phục mẫu chuẩn cho Hán tự này.';
+        } else {
+          g.recognizer.resetCustom(sel.value);
+          refreshView();
+          status.textContent = 'Đã khôi phục nét này.';
+        }
+      };
+
+      document.getElementById('cal-reset-all').onclick = () => {
+        g.recognizer.resetCustom(null);
+        g.kanjiRecognizer.resetCustom(null);
+        refreshView();
+        status.textContent = 'Đã khôi phục toàn bộ nét 1 nét & 5 Hán tự.';
+      };
     }
   }
 
