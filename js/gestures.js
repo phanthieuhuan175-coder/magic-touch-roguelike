@@ -91,7 +91,7 @@ function distAtBestAngle(pts, tmpl) {
   return Math.min(f1, f2);
 }
 
-// Tạo các đường nét mẫu chuẩn cho 24 ký hiệu
+// Tạo các đường nét mẫu chuẩn cho 24 ký hiệu 1 nét liền ($1)
 function circlePts(ccw = false, startAngle = -Math.PI / 2, turns = 1) {
   const arr = [];
   const steps = 28;
@@ -212,7 +212,6 @@ const RAW_TEMPLATES = {
 };
 
 const BIDIRECTIONAL = new Set(['h', 'v', 'O', 'hourglass', 'fire', 'gunhat', 'blackhole', 'meteor']);
-
 const toPts = (arr) => arr.map(([x, y]) => ({ x, y }));
 
 export class GestureRecognizer {
@@ -332,4 +331,252 @@ export function drawGesturePreview(canvas, recognizer, id, color = '#64b5f6') {
   ctx.arc((s.x / 100) * (w - 8) + 4, (s.y / 100) * (h - 8) + 4, Math.max(2, w * 0.07), 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+// ============================================================================
+// BỘ NHẬN DIỆN ĐA NÉT ($P POINT-CLOUD) CHO 5 HÁN TỰ: 火 木 日 王 山
+// Không phụ thuộc thứ tự nét viết trước/sau hay chiều vuốt
+// ============================================================================
+const P_POINTS = 32;
+
+function resampleMultiStroke(strokes, n = P_POINTS) {
+  let total = 0;
+  for (const s of strokes) total += pathLength(s);
+  if (total < 1e-4) {
+    const p0 = strokes[0]?.[0] || { x: 0, y: 0 };
+    return Array.from({ length: n }, () => ({ x: p0.x, y: p0.y }));
+  }
+  const I = total / (n - 1);
+  let D = 0;
+  const out = [];
+  for (const rawStroke of strokes) {
+    if (!rawStroke || !rawStroke.length) continue;
+    const s = rawStroke.map((p) => ({ x: p.x, y: p.y }));
+    if (out.length === 0) out.push({ ...s[0] });
+    for (let i = 1; i < s.length; i++) {
+      const d = dist(s[i - 1], s[i]);
+      if (d < 1e-5) continue;
+      if (D + d >= I) {
+        const t = (I - D) / d;
+        const q = {
+          x: s[i - 1].x + t * (s[i].x - s[i - 1].x),
+          y: s[i - 1].y + t * (s[i].y - s[i - 1].y)
+        };
+        out.push(q);
+        s.splice(i, 0, q);
+        D = 0;
+      } else {
+        D += d;
+      }
+    }
+  }
+  const lastStroke = strokes[strokes.length - 1];
+  const lastPt = lastStroke[lastStroke.length - 1];
+  while (out.length < n) out.push({ x: lastPt.x, y: lastPt.y });
+  return out.slice(0, n);
+}
+
+function normalizeCloud(strokes) {
+  const pts = resampleMultiStroke(strokes, P_POINTS);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const size = Math.max(maxX - minX, maxY - minY, 1);
+  const scaled = pts.map((p) => ({ x: (p.x - minX) / size, y: (p.y - minY) / size }));
+  const c = centroid(scaled);
+  return scaled.map((p) => ({ x: p.x - c.x, y: p.y - c.y }));
+}
+
+function cloudDistance(pts1, pts2, start) {
+  const n = pts1.length;
+  const matched = new Uint8Array(n);
+  let sum = 0;
+  let i = start;
+  let count = 0;
+  do {
+    let minD = Infinity;
+    let idx = -1;
+    for (let j = 0; j < n; j++) {
+      if (!matched[j]) {
+        const d = dist(pts1[i], pts2[j]);
+        if (d < minD) { minD = d; idx = j; }
+      }
+    }
+    if (idx !== -1) matched[idx] = 1;
+    const weight = 1 - count / n;
+    sum += weight * minD;
+    i = (i + 1) % n;
+    count++;
+  } while (i !== start);
+  return sum;
+}
+
+function greedyCloudMatch(pts1, pts2) {
+  const n = pts1.length;
+  const step = Math.floor(Math.sqrt(n));
+  let minD = Infinity;
+  for (let i = 0; i < n; i += step) {
+    const d1 = cloudDistance(pts1, pts2, i);
+    const d2 = cloudDistance(pts2, pts1, i);
+    if (d1 < minD) minD = d1;
+    if (d2 < minD) minD = d2;
+  }
+  return minD;
+}
+
+// Mỗi chữ gồm 2 biến thể viết tay tự nhiên để tăng độ chính xác trên màn hình cảm ứng
+const KANJI_TEMPLATES = {
+  fire: [
+    // 火 chuẩn 4 nét
+    [
+      [[22, 34], [18, 52]],
+      [[80, 30], [64, 46]],
+      [[50, 12], [48, 48], [34, 72], [14, 88]],
+      [[50, 48], [66, 70], [86, 88]]
+    ],
+    // 火 viết nhanh (2 phẩy thẳng hơn)
+    [
+      [[24, 30], [32, 48]],
+      [[76, 30], [66, 48]],
+      [[50, 12], [50, 48], [18, 88]],
+      [[50, 48], [82, 88]]
+    ]
+  ],
+  wood: [
+    // 木 chuẩn 4 nét
+    [
+      [[16, 36], [84, 36]],
+      [[50, 12], [50, 90]],
+      [[50, 36], [32, 62], [16, 84]],
+      [[50, 36], [68, 62], [84, 84]]
+    ],
+    // 木 nét ngang hơi thấp
+    [
+      [[14, 44], [86, 44]],
+      [[50, 10], [50, 90]],
+      [[50, 44], [18, 86]],
+      [[50, 44], [82, 86]]
+    ]
+  ],
+  sun: [
+    // 日 khung đứng chuẩn
+    [
+      [[26, 16], [26, 86]],
+      [[26, 16], [74, 16], [74, 86]],
+      [[26, 51], [74, 51]],
+      [[26, 86], [74, 86]]
+    ],
+    // 日 khung hơi rộng
+    [
+      [[20, 20], [20, 82]],
+      [[20, 20], [80, 20], [80, 82]],
+      [[20, 51], [80, 51]],
+      [[20, 82], [80, 82]]
+    ]
+  ],
+  king: [
+    // 王 chuẩn 3 ngang + 1 dọc giữa
+    [
+      [[20, 18], [80, 18]],
+      [[26, 50], [74, 50]],
+      [[14, 84], [86, 84]],
+      [[50, 18], [50, 84]]
+    ],
+    // 王 3 nét ngang bằng nhau
+    [
+      [[18, 18], [82, 18]],
+      [[18, 50], [82, 50]],
+      [[18, 82], [82, 82]],
+      [[50, 18], [50, 82]]
+    ]
+  ],
+  mountain: [
+    // 山 chuẩn 3 nét
+    [
+      [[50, 14], [50, 82]],
+      [[18, 42], [18, 82], [82, 82]],
+      [[82, 42], [82, 86]]
+    ],
+    // 山 viết gộp chữ U + trục giữa (2 nét)
+    [
+      [[50, 12], [50, 84]],
+      [[16, 36], [16, 84], [84, 84], [84, 36]]
+    ]
+  ]
+};
+
+export class KanjiRecognizer {
+  constructor() {
+    this.custom = this.loadCustom();
+    this.rebuild();
+  }
+
+  loadCustom() {
+    try {
+      return JSON.parse(localStorage.getItem('mt_custom_kanji_v1') || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  saveCustom(id, rawStrokes) {
+    const clean = rawStrokes.filter((s) => s && s.length >= 2);
+    if (!clean.length) return;
+    this.custom[id] = normalizeCloud(clean);
+    localStorage.setItem('mt_custom_kanji_v1', JSON.stringify(this.custom));
+    this.rebuild();
+  }
+
+  resetCustom(id = null) {
+    if (id) delete this.custom[id];
+    else this.custom = {};
+    localStorage.setItem('mt_custom_kanji_v1', JSON.stringify(this.custom));
+    this.rebuild();
+  }
+
+  rebuild() {
+    this.templates = [];
+    for (const [id, variants] of Object.entries(KANJI_TEMPLATES)) {
+      if (this.custom[id]) {
+        this.templates.push({ id, pts: this.custom[id], custom: true });
+      }
+      for (const variant of variants) {
+        const strokes = variant.map((st) => toPts(st));
+        this.templates.push({ id, pts: normalizeCloud(strokes), custom: false });
+      }
+    }
+  }
+
+  recognize(rawStrokes, allowedIds) {
+    const strokes = (rawStrokes || []).filter((s) => s && s.length >= 2);
+    if (strokes.length < 2) return null; // Hán tự tối thiểu 2 nét rời
+
+    let totalLen = 0;
+    for (const s of strokes) totalLen += pathLength(s);
+    if (totalLen < 45) return null;
+
+    const allowed = new Set(allowedIds);
+    const candidate = normalizeCloud(strokes);
+
+    let bestDist = Infinity;
+    let bestId = null;
+    for (const tmpl of this.templates) {
+      if (!allowed.has(tmpl.id)) continue;
+      let d = greedyCloudMatch(candidate, tmpl.pts);
+      if (tmpl.custom) d *= 0.85;
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = tmpl.id;
+      }
+    }
+
+    const avgErr = bestDist / ((P_POINTS + 1) / 2);
+    const score = Math.max(0, 1 - avgErr / 0.38);
+    if (!bestId || score < 0.30) return null;
+    return { id: bestId, score };
+  }
 }
