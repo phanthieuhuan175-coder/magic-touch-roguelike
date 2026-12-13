@@ -1,5 +1,5 @@
 import {
-  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, BALANCE, DEFAULT_SETTINGS
+  REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, BALANCE, DEFAULT_SETTINGS, BACKGROUNDS
 } from './config.js';
 import { GestureRecognizer } from './gestures.js';
 import { SpriteBank } from './sprites.js';
@@ -749,7 +749,15 @@ class ArcaneTouchGame {
       ctx.translate((Math.random() - 0.5) * this.vfx.shake, (Math.random() - 0.5) * this.vfx.shake);
     }
 
-    this.vfx.drawSky(ctx, w, h, this.groundY, r ? r.wave : 1, Boolean(r?.boss), this.time);
+const bgObj = BACKGROUNDS.find((b) => b.id === (this.settings.background || 'auto'));
+    const bgImg = bgObj?.file ? this.sprites.ext[bgObj.file] : null;
+    if (bgImg && this.sprites.drawCover(ctx, bgImg, w, h)) {
+      // Phủ dịu sáng nhẹ để ký hiệu bóng bay & vệt vẽ luôn nổi bật
+      ctx.fillStyle = 'rgba(8, 12, 24, 0.18)';
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      this.vfx.drawSky(ctx, w, h, this.groundY, r ? r.wave : 1, Boolean(r?.boss), this.time);
+    }
 
     if (r?.timers.unicorn > 0) {
       const y = this.groundY * 0.62;
@@ -820,10 +828,12 @@ class ArcaneTouchGame {
     ctx.restore();
   }
 
-  drawBrazier(ctx, cx, baseY, big = true) {
+drawBrazier(ctx, cx, baseY, big = true) {
     const fl = Math.sin(this.time * 16 + cx) * 2.5;
     const fl2 = Math.cos(this.time * 22 + cx) * 2;
     const scale = big ? 1 : 0.55;
+
+    // Ánh sáng cam hắt ra xung quanh
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(cx, baseY - 18 * scale, 2, cx, baseY - 14 * scale, (big ? 58 : 32) + fl);
@@ -832,25 +842,41 @@ class ArcaneTouchGame {
     g.addColorStop(1, 'rgba(255, 95, 30, 0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(cx, baseY - 14 * scale, (big ? 58 : 32) + fl, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = '#ea580c';
-    ctx.beginPath();
-    ctx.moveTo(cx - 16 * scale, baseY - 10 * scale);
-    ctx.quadraticCurveTo(cx - 12 * scale, baseY - (34 + fl) * scale, cx + fl2 * 0.5, baseY - (46 + fl) * scale);
-    ctx.quadraticCurveTo(cx + 14 * scale, baseY - (32 - fl) * scale, cx + 16 * scale, baseY - 10 * scale);
-    ctx.fill();
-
-    ctx.fillStyle = '#fb923c';
-    ctx.beginPath();
-    ctx.moveTo(cx - 11 * scale, baseY - 10 * scale);
-    ctx.quadraticCurveTo(cx - 6 * scale, baseY - (28 - fl2) * scale, cx, baseY - (37 + fl) * scale);
-    ctx.quadraticCurveTo(cx + 8 * scale, baseY - (26 + fl2) * scale, cx + 11 * scale, baseY - 10 * scale);
-    ctx.fill();
-
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath(); ctx.arc(cx, baseY - 16 * scale, 7 * scale, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
+    const flameImg = this.sprites.getFlame(this.time);
+    if (flameImg) {
+      const targetH = (big ? 52 : 30);
+      const sx = 1 + Math.sin(this.time * 13 + cx) * 0.06;
+      const sy = 1 + Math.cos(this.time * 17 + cx) * 0.09;
+      this.sprites.draw(ctx, flameImg, cx, baseY - 8 * scale, targetH, {
+        anchor: 'bottom',
+        scaleX: sx,
+        scaleY: sy
+      });
+    } else {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
+      ctx.moveTo(cx - 16 * scale, baseY - 10 * scale);
+      ctx.quadraticCurveTo(cx - 12 * scale, baseY - (34 + fl) * scale, cx + fl2 * 0.5, baseY - (46 + fl) * scale);
+      ctx.quadraticCurveTo(cx + 14 * scale, baseY - (32 - fl) * scale, cx + 16 * scale, baseY - 10 * scale);
+      ctx.fill();
+
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.moveTo(cx - 11 * scale, baseY - 10 * scale);
+      ctx.quadraticCurveTo(cx - 6 * scale, baseY - (28 - fl2) * scale, cx, baseY - (37 + fl) * scale);
+      ctx.quadraticCurveTo(cx + 8 * scale, baseY - (26 + fl2) * scale, cx + 11 * scale, baseY - 10 * scale);
+      ctx.fill();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(cx, baseY - 16 * scale, 7 * scale, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Lư sắt (Brazier bowl)
     ctx.fillStyle = '#1e293b'; ctx.fillRect(cx - 16 * scale, baseY - 12 * scale, 32 * scale, 6 * scale);
     ctx.fillStyle = '#334155'; ctx.fillRect(cx - 12 * scale, baseY - 6 * scale, 24 * scale, 4 * scale);
     ctx.fillStyle = '#0f172a'; ctx.fillRect(cx - 5 * scale, baseY - 2 * scale, 10 * scale, 4 * scale);
