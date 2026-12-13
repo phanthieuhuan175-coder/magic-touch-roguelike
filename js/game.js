@@ -882,8 +882,24 @@ drawBrazier(ctx, cx, baseY, big = true) {
     ctx.fillStyle = '#0f172a'; ctx.fillRect(cx - 5 * scale, baseY - 2 * scale, 10 * scale, 4 * scale);
   }
 
-  drawSideTower(ctx, x, isLeft) {
+drawSideTower(ctx, x, isLeft) {
     const tw = 64, topY = this.groundY - 184, h = this.h - topY;
+    const customImg = isLeft
+      ? this.sprites.ext.tower
+      : (this.sprites.ext.tower_right || this.sprites.ext.tower);
+
+    if (customImg) {
+      const mirror = !isLeft && !this.sprites.ext.tower_right;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(x + tw / 2, topY - 18);
+      if (mirror) ctx.scale(-1, 1);
+      ctx.drawImage(customImg, -tw / 2, 0, tw, h + 18);
+      ctx.restore();
+      this.drawBrazier(ctx, x + tw / 2, topY - 18, true);
+      return;
+    }
+
     ctx.fillStyle = '#25334d'; ctx.fillRect(x, topY, tw, h);
     ctx.fillStyle = '#1a253b'; ctx.fillRect(isLeft ? x : x + tw - 10, topY, 10, h);
     ctx.fillStyle = '#344769'; ctx.fillRect(isLeft ? x + tw - 6 : x, topY, 6, h);
