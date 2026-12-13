@@ -573,12 +573,14 @@ class ArcaneTouchGame {
     this.time += rawDt;
     if (this.castAnim > 0) this.castAnim = Math.max(0, this.castAnim - rawDt);
 
-    this.emberTimer -= rawDt;
+this.emberTimer -= rawDt;
     if (this.emberTimer <= 0) {
       this.emberTimer = 0.14;
-      const topY = this.groundY - 198;
-      this.vfx.ember(32, topY, Math.random() < 0.5 ? '#ff924c' : '#fde047');
-      this.vfx.ember(this.w - 32, topY, Math.random() < 0.5 ? '#ff924c' : '#fde047');
+      const hasCustomTower = Boolean(this.sprites.ext.tower);
+      const topY = hasCustomTower ? (this.groundY + 6 - 270 + 270 * 0.11) : (this.groundY - 198);
+      const ex = hasCustomTower ? 38 : 32;
+      this.vfx.ember(ex, topY, Math.random() < 0.5 ? '#ff924c' : '#fde047');
+      this.vfx.ember(this.w - ex, topY, Math.random() < 0.5 ? '#ff924c' : '#fde047');
     }
 
     if (this.state !== 'PLAYING' || !this.run) {
@@ -828,7 +830,7 @@ const bgObj = BACKGROUNDS.find((b) => b.id === (this.settings.background || 'aut
     ctx.restore();
   }
 
-drawBrazier(ctx, cx, baseY, big = true) {
+drawBrazier(ctx, cx, baseY, big = true, drawBowl = true) {
     const fl = Math.sin(this.time * 16 + cx) * 2.5;
     const fl2 = Math.cos(this.time * 22 + cx) * 2;
     const scale = big ? 1 : 0.55;
@@ -876,30 +878,42 @@ drawBrazier(ctx, cx, baseY, big = true) {
       ctx.restore();
     }
 
-    // Lư sắt (Brazier bowl)
-    ctx.fillStyle = '#1e293b'; ctx.fillRect(cx - 16 * scale, baseY - 12 * scale, 32 * scale, 6 * scale);
-    ctx.fillStyle = '#334155'; ctx.fillRect(cx - 12 * scale, baseY - 6 * scale, 24 * scale, 4 * scale);
-    ctx.fillStyle = '#0f172a'; ctx.fillRect(cx - 5 * scale, baseY - 2 * scale, 10 * scale, 4 * scale);
+    // Chỉ vẽ chậu sắt khi dùng tháp mặc định hoặc 2 lư nhỏ dưới đất
+    if (drawBowl) {
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(cx - 16 * scale, baseY - 12 * scale, 32 * scale, 6 * scale);
+      ctx.fillStyle = '#334155'; ctx.fillRect(cx - 12 * scale, baseY - 6 * scale, 24 * scale, 4 * scale);
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(cx - 5 * scale, baseY - 2 * scale, 10 * scale, 4 * scale);
+    }
   }
 
-drawSideTower(ctx, x, isLeft) {
+  drawSideTower(ctx, x, isLeft) {
     const tw = 64, topY = this.groundY - 184, h = this.h - topY;
     const customImg = isLeft
       ? this.sprites.ext.tower
       : (this.sprites.ext.tower_right || this.sprites.ext.tower);
 
-    if (customImg) {
+    if (customImg && customImg.naturalWidth > 0) {
       const mirror = !isLeft && !this.sprites.ext.tower_right;
+      const towerH = 270;
+      const towerW = (customImg.naturalWidth / customImg.naturalHeight) * towerH;
+      const cx = isLeft ? towerW * 0.42 : this.w - towerW * 0.42;
+      const bottomY = this.groundY + 6;
+      const imgTopY = bottomY - towerH;
+
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.translate(x + tw / 2, topY - 18);
+      ctx.translate(cx, bottomY);
       if (mirror) ctx.scale(-1, 1);
-      ctx.drawImage(customImg, -tw / 2, 0, tw, h + 18);
+      ctx.drawImage(customImg, -towerW / 2, -towerH, towerW, towerH);
       ctx.restore();
-      this.drawBrazier(ctx, x + tw / 2, topY - 18, true);
+
+      // Đặt ngọn lửa khớp vào lòng chậu đồng trên đỉnh tháp
+      const flameY = imgTopY + towerH * 0.125;
+      this.drawBrazier(ctx, cx, flameY, true, false);
       return;
     }
 
+    // Tháp pixel dự phòng (chỉ chạy khi chưa có file assets/tower.png)
     ctx.fillStyle = '#25334d'; ctx.fillRect(x, topY, tw, h);
     ctx.fillStyle = '#1a253b'; ctx.fillRect(isLeft ? x : x + tw - 10, topY, 10, h);
     ctx.fillStyle = '#344769'; ctx.fillRect(isLeft ? x + tw - 6 : x, topY, 6, h);
@@ -932,7 +946,7 @@ drawSideTower(ctx, x, isLeft) {
     ctx.beginPath(); ctx.arc(dx + 10, this.groundY - 34, 10, Math.PI, 0); ctx.fill();
     ctx.strokeStyle = '#2e180b'; ctx.lineWidth = 2; ctx.strokeRect(dx + 2, this.groundY - 32, 16, 30);
 
-    this.drawBrazier(ctx, x + tw / 2, topY - 18, true);
+    this.drawBrazier(ctx, x + tw / 2, topY - 18, true, true);
   }
 
   drawFortressAndWizard(ctx) {
