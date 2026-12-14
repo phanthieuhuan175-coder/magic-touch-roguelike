@@ -1503,24 +1503,49 @@ class ArcaneTouchGame {
     this.drawBrazier(ctx, x + tw / 2, topY - 18, true, true);
   }
 
-  drawFortressAndWizard(ctx) {
+drawFortressAndWizard(ctx) {
     const w = this.w, gy = this.groundY;
+
+    // 1. Thân tường nền phía dưới (lát lặp ngang + dọc kín phần chân màn hình)
+    const wallBody = this.sprites.ext.wall_body;
+    const bodyY = gy + 4;
+    const bodyH = Math.max(0, this.h - bodyY);
+    if (wallBody && this.sprites.drawTiled(ctx, wallBody, 0, bodyY, w, bodyH, { tileW: 64, tileH: 64, repeatY: true })) {
+      // Phủ tối nhẹ dần về đáy để 3 ô phép và thanh dock không bị rối mắt
+      const grad = ctx.createLinearGradient(0, bodyY, 0, this.h);
+      grad.addColorStop(0, 'rgba(8, 12, 24, 0.16)');
+      grad.addColorStop(0.5, 'rgba(8, 12, 24, 0.36)');
+      grad.addColorStop(1, 'rgba(8, 12, 24, 0.58)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, bodyY, w, bodyH);
+    } else {
+      ctx.fillStyle = '#1b2740';
+      ctx.fillRect(0, bodyY, w, bodyH);
+      ctx.fillStyle = '#131c30';
+      ctx.beginPath();
+      ctx.arc(w / 2, gy + 96, 62, Math.PI, 0);
+      ctx.lineTo(w / 2 + 62, this.h);
+      ctx.lineTo(w / 2 - 62, this.h);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 2. Mép tường / bệ đứng pháp sư (lát lặp ngang)
+    const wallTop = this.sprites.ext.wall_top;
+    if (!wallTop || !this.sprites.drawTiled(ctx, wallTop, 0, gy - 12, w, 32, { tileW: 64, tileH: 32, repeatY: false })) {
+      ctx.fillStyle = '#2c3d5c';
+      ctx.fillRect(58, gy - 8, w - 116, 12);
+      for (let x = 62; x < w - 66; x += 22) {
+        ctx.fillStyle = '#475f87'; ctx.fillRect(x, gy - 6, 13, 8);
+        ctx.fillStyle = '#111a2e'; ctx.fillRect(x + 13, gy - 4, 9, 6);
+      }
+    }
+
+    // 3. Hai tòa tháp 2 bên (đứng gọn trên mép tường)
     this.drawSideTower(ctx, 0, true);
     this.drawSideTower(ctx, w - 64, false);
 
-    ctx.fillStyle = '#2c3d5c'; ctx.fillRect(58, gy - 8, w - 116, 12);
-    ctx.fillStyle = '#1b2740'; ctx.fillRect(0, gy + 4, w, this.h - gy);
-
-    for (let x = 62; x < w - 66; x += 22) {
-      ctx.fillStyle = '#475f87'; ctx.fillRect(x, gy - 6, 13, 8);
-      ctx.fillStyle = '#111a2e'; ctx.fillRect(x + 13, gy - 4, 9, 6);
-    }
-
-    ctx.fillStyle = '#131c30';
-    ctx.beginPath();
-    ctx.arc(w / 2, gy + 96, 62, Math.PI, 0);
-    ctx.lineTo(w / 2 + 62, this.h); ctx.lineTo(w / 2 - 62, this.h); ctx.closePath(); ctx.fill();
-
+    // 4. Hai chậu lửa nhỏ & Pháp sư
     this.drawBrazier(ctx, 84, gy - 6, false);
     this.drawBrazier(ctx, w - 84, gy - 6, false);
 
