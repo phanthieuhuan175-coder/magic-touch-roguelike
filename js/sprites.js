@@ -155,13 +155,35 @@ function lightenHex(hex, amt = 38) {
   return `rgb(${r},${g},${b})`;
 }
 
+// Ánh xạ 8 ký hiệu thường -> file màu bóng bay riêng (Hướng A)
+const BALLOON_COLOR_MAP = {
+  h: 'balloon_blue',
+  v: 'balloon_green',
+  V: 'balloon_orange',
+  caret: 'balloon_pink',
+  gt: 'balloon_cyan',
+  lt: 'balloon_lime',
+  Z: 'balloon_purple',
+  O: 'balloon_yellow'
+};
+
 const EXTERNAL_ASSETS = [
+  // Pháp sư
   'wiz_apprentice_idle', 'wiz_apprentice_cast',
   'wiz_pyro_idle', 'wiz_pyro_cast',
   'wiz_chrono_idle', 'wiz_chrono_cast',
   'wiz_chaos_idle', 'wiz_chaos_cast',
+  // Thực thể & quái
   'knight', 'elite_knight', 'chest', 'potion', 'frog', 'dragon', 'boss',
-  'tower', 'tower_right', 'flame', 'flame_1', 'flame_2', 'flame_3',
+  // Pháo đài & lửa
+  'tower', 'tower_right', 'wall_top', 'wall_body',
+  'flame', 'flame_1', 'flame_2', 'flame_3',
+  // Bóng bay (Hướng A: 8 màu + 6 đặc biệt)
+  'balloon_blue', 'balloon_green', 'balloon_orange', 'balloon_pink',
+  'balloon_cyan', 'balloon_lime', 'balloon_purple', 'balloon_yellow',
+  'balloon_ice', 'balloon_ice_cracked', 'balloon_bomb',
+  'balloon_trap', 'balloon_chameleon', 'balloon_petrified',
+  // Hình nền
   'bg_eclipse', 'bg_bloodmoon', 'bg_california', 'bg_doomsday'
 ];
 
@@ -198,6 +220,20 @@ export class SpriteBank {
     return this.ext[key] || this.fallback[key];
   }
 
+  // Trả về ảnh bóng bay PNG nếu đã có file, ngược lại trả null để fallback Canvas cũ
+  getBalloon(symId, type = 'normal', hp = 1, petrified = false) {
+    if (petrified) return this.ext.balloon_petrified || null;
+    if (type === 'trap') return this.ext.balloon_trap || null;
+    if (type === 'bomb') return this.ext.balloon_bomb || null;
+    if (type === 'chameleon') return this.ext.balloon_chameleon || null;
+    if (type === 'ice') {
+      if (hp <= 1 && this.ext.balloon_ice_cracked) return this.ext.balloon_ice_cracked;
+      return this.ext.balloon_ice || null;
+    }
+    const key = BALLOON_COLOR_MAP[symId];
+    return (key && this.ext[key]) || null;
+  }
+
   getWizard(wiz, casting = false) {
     const castKey = `wiz_${wiz.id}_cast`;
     const idleKey = `wiz_${wiz.id}_idle`;
@@ -221,12 +257,12 @@ export class SpriteBank {
     return this.wizards[key];
   }
 
-  // Vẽ sprite (PNG ngoài hoặc Canvas pixel) tự động co giãn đúng kích thước hiển thị
-draw(ctx, source, cx, cy, targetH, opts = {}) {
-    if (!source) return;
+  // Vẽ sprite đơn (PNG ngoài hoặc Canvas pixel) hỗ trợ xoay góc, alpha, blend mode
+  draw(ctx, source, cx, cy, targetH, opts = {}) {
+    if (!source) return false;
     const sw = source.naturalWidth || source.width;
     const sh = source.naturalHeight || source.height;
-    if (!sw || !sh) return;
+    if (!sw || !sh) return false;
 
     const scaleX = opts.scaleX ?? 1;
     const scaleY = opts.scaleY ?? 1;
@@ -235,6 +271,8 @@ draw(ctx, source, cx, cy, targetH, opts = {}) {
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
+    if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+    if (opts.composite) ctx.globalCompositeOperation = opts.composite;
     ctx.translate(cx, cy);
     if (opts.rot) ctx.rotate(opts.rot);
     ctx.scale(scaleX, scaleY);
@@ -244,6 +282,74 @@ draw(ctx, source, cx, cy, targetH, opts = {}) {
       ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
     }
     ctx.restore();
+    return true;
+  }
+
+  // Cắt và vẽ 1 frame từ Sprite Sheet ngang (đón đầu cho phép thuật Đợt 2 & 3)
+  drawSheet(ctx, source, frameIdx, frameCount, cx, cy, targetH, opts = {}) {
+    if (!source || frameCount < 1) return false;
+    const sw = source.naturalWidth || source.width;
+    const sh = source.naturalHeight || source.height;
+    if (!sw || !sh) return false;
+
+    const fw = sw / frameCount;
+    const fh = sh;
+    const idx = ((Math.floor(frameIdx) % frameCount) + frameCount) % frameCount;
+    const sx = idx * fw;
+
+    const scaleX = opts.scaleX ?? 1;
+    const scaleY = opts.scaleY ?? 1;
+    const drawH = targetH;
+    const drawW = (fw / fh) * drawH;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+    if (opts.composite) ctx.globalCompositeOperation = opts.composite;
+    ctx.translate(cx, cy);
+    if (opts.rot) ctx.rotate(opts.rot);
+    ctx.scale(scaleX, scaleY);
+    if (opts.anchor === 'bottom') {
+      ctx.drawImage(source, sx, 0, fw, fh, -drawW / 2, -drawH, drawW, drawH);
+    } else {
+      ctx.drawImage(source, sx, 0, fw, fh, -drawW / 2, -drawH / 2, drawW, drawH);
+    }
+    ctx.restore();
+    return true;
+  }
+
+  // Lát lặp sprite ngang (hoặc cả ngang + dọc) cắt gọn trong khung (x, y, w, h)
+  drawTiled(ctx, source, x, y, w, h, opts = {}) {
+    if (!source || w <= 0 || h <= 0) return false;
+    const sw = source.naturalWidth || source.width;
+    const sh = source.naturalHeight || source.height;
+    if (!sw || !sh) return false;
+
+    const tileH = opts.tileH || h;
+    const tileW = opts.tileW || (sw / sh) * tileH;
+    const repeatY = Boolean(opts.repeatY);
+    const offX = opts.offsetX || 0;
+    const offY = opts.offsetY || 0;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+
+    const startY = repeatY ? y + (offY % tileH) - (offY > 0 ? tileH : 0) : y;
+    const endY = repeatY ? y + h : y + 1;
+    const startX = x + (offX % tileW) - (offX > 0 ? tileW : 0);
+    const endX = x + w;
+
+    for (let ty = startY; ty < endY; ty += tileH) {
+      for (let tx = startX; tx < endX; tx += tileW) {
+        ctx.drawImage(source, Math.floor(tx), Math.floor(ty), Math.ceil(tileW), Math.ceil(tileH));
+      }
+    }
+    ctx.restore();
+    return true;
   }
 
   getFlame(time) {
@@ -276,15 +382,12 @@ draw(ctx, source, cx, cy, targetH, opts = {}) {
   }
 }
 
-export function drawBalloonSymbol(ctx, recognizer, symId, cx, cy, r, color = '#ffffff') {
+export function drawBalloonSymbol(ctx, recognizer, symId, cx, cy, r, color = '#ffffff', outlineColor = null) {
   const pts = recognizer.getPreviewPoints(symId);
+  const baseWidth = Math.max(2.3, r * 0.19);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(2.3, r * 0.19);
-  ctx.shadowColor = 'rgba(0,0,0,0.75)';
-  ctx.shadowBlur = 3;
   ctx.beginPath();
   pts.forEach((p, i) => {
     const x = cx + ((p.x - 50) / 50) * (r * 0.58);
@@ -292,6 +395,18 @@ export function drawBalloonSymbol(ctx, recognizer, symId, cx, cy, r, color = '#f
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
+
+  if (outlineColor) {
+    ctx.strokeStyle = outlineColor;
+    ctx.lineWidth = baseWidth + 2.8;
+    ctx.stroke();
+  } else {
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 3;
+  }
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = baseWidth;
   ctx.stroke();
   ctx.restore();
 }
