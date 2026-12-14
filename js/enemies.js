@@ -417,45 +417,97 @@ export function drawEnemy(game, ctx, en) {
     const bx = en.x + b.ox;
     const by = en.y + b.oy;
 
+    const effSym = game.effectiveSymbol(b);
+    const blImg = game.sprites.getBalloon(effSym, b.type, b.hp, en.petrified > 0);
+    const isTallSprite = Boolean(blImg && blImg.naturalHeight / blImg.naturalWidth >= 1.2);
+
     if (en.kind !== 'trap_orb') {
       ctx.strokeStyle = 'rgba(210, 228, 255, 0.52)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(en.x, en.y - 12);
-      ctx.quadraticCurveTo((en.x + bx) / 2 + Math.sin(game.time * 4 + idx) * 3, (en.y + by) / 2, bx, by + 15);
+      ctx.quadraticCurveTo(
+        (en.x + bx) / 2 + Math.sin(game.time * 4 + idx) * 3,
+        (en.y + by) / 2,
+        bx,
+        by + (isTallSprite ? 17 : 15)
+      );
       ctx.stroke();
     }
 
-    const effSym = game.effectiveSymbol(b);
-    let fill = SYM_MAP[effSym]?.color || '#64b5f6';
-    if (en.petrified > 0) fill = '#ca8a04';
-    else if (b.type === 'trap') fill = '#3b0d1f';
-    else if (b.type === 'bomb') fill = Math.sin(game.time * 16) > 0 ? '#e63946' : '#8d1c26';
-    else if (b.type === 'chameleon') fill = b.chamTimer < 0.5 ? '#ffffff' : `hsl(${(game.time * 140) % 360}, 70%, 55%)`;
-
     const rad = 16;
-    ctx.fillStyle = fill;
-    ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.94, rad * 1.05, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.beginPath(); ctx.ellipse(bx - 5, by - 6, 4, 6, -0.4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = fill;
-    ctx.fillRect(bx - 2, by + rad, 4, 3);
 
-    if (en.petrified > 0) {
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.96, rad * 1.07, 0, 0, Math.PI * 2); ctx.stroke();
-    } else if (b.type === 'ice') {
-      ctx.strokeStyle = b.hp === 2 ? '#e0f7ff' : '#38bdf8';
-      ctx.lineWidth = b.hp === 2 ? 3 : 1.5;
-      ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.96, rad * 1.07, 0, 0, Math.PI * 2); ctx.stroke();
-    } else if (b.type === 'trap') {
-      ctx.strokeStyle = '#ff4d6d';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.96, rad * 1.07, 0, 0, Math.PI * 2); ctx.stroke();
+    if (blImg) {
+      const targetH = isTallSprite ? 48 : 36;
+      const drawY = isTallSprite ? by + targetH * 0.14 : by;
+      let scale = 1;
+      if (b.type === 'bomb') scale = 1 + Math.sin(game.time * 16) * 0.06;
+      else if (b.type === 'chameleon' && b.chamTimer < 0.45) scale = 1 + Math.sin(game.time * 32) * 0.08;
+
+      game.sprites.draw(ctx, blImg, bx, drawY, targetH, { scaleX: scale, scaleY: scale });
+
+      // Vết nứt phụ cho Bóng Băng còn 1 máu (nếu chưa có ảnh balloon_ice_cracked.png)
+      if (b.type === 'ice' && b.hp === 1 && !game.sprites.ext.balloon_ice_cracked) {
+        ctx.save();
+        ctx.strokeStyle = '#e0f7ff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(bx - 10, by - 9);
+        ctx.lineTo(bx - 4, by - 3);
+        ctx.lineTo(bx - 8, by + 3);
+        ctx.moveTo(bx + 10, by - 6);
+        ctx.lineTo(bx + 5, by);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Nháy cảnh báo đỏ nhẹ cho Bóng Bom
+      if (b.type === 'bomb' && Math.sin(game.time * 16) > 0.35) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(255, 110, 80, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(bx, by, rad + 1, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Ký hiệu nét trắng viền đen để đọc tức thì trên mọi sprite màu
+      const symColor = b.type === 'trap' ? '#ff6b81' : '#ffffff';
+      const symOutline = b.type === 'trap' ? '#24050f' : '#0b1020';
+      drawBalloonSymbol(ctx, game.recognizer, effSym, bx, by, rad, symColor, symOutline);
+    } else {
+      // Fallback vẽ Canvas cũ khi chưa có file PNG
+      let fill = SYM_MAP[effSym]?.color || '#64b5f6';
+      if (en.petrified > 0) fill = '#ca8a04';
+      else if (b.type === 'trap') fill = '#3b0d1f';
+      else if (b.type === 'bomb') fill = Math.sin(game.time * 16) > 0 ? '#e63946' : '#8d1c26';
+      else if (b.type === 'chameleon') fill = b.chamTimer < 0.5 ? '#ffffff' : `hsl(${(game.time * 140) % 360}, 70%, 55%)`;
+
+      ctx.fillStyle = fill;
+      ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.94, rad * 1.05, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath(); ctx.ellipse(bx - 5, by - 6, 4, 6, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = fill;
+      ctx.fillRect(bx - 2, by + rad, 4, 3);
+
+      if (en.petrified > 0) {
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.96, rad * 1.07, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (b.type === 'ice') {
+        ctx.strokeStyle = b.hp === 2 ? '#e0f7ff' : '#38bdf8';
+        ctx.lineWidth = b.hp === 2 ? 3 : 1.5;
+        ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.96, rad * 1.07, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (b.type === 'trap') {
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(bx, by, rad * 0.96, rad * 1.07, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      drawBalloonSymbol(ctx, game.recognizer, effSym, bx, by, rad, b.type === 'trap' ? '#ff4d6d' : '#0b1020');
     }
-
-    drawBalloonSymbol(ctx, game.recognizer, effSym, bx, by, rad, b.type === 'trap' ? '#ff4d6d' : '#0b1020');
   });
 
   if (en.kind === 'trap_orb') return;
@@ -500,7 +552,6 @@ export function drawEnemy(game, ctx, en) {
     ctx.stroke();
   }
 }
-
 export function drawBoss(game, ctx, b) {
   game.sprites.draw(ctx, game.sprites.getEntity('boss'), b.x, b.y, BALANCE.bossH);
 
