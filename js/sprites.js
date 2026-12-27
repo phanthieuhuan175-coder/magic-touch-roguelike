@@ -174,7 +174,7 @@ const EXTERNAL_ASSETS = [
   'wiz_chrono_idle', 'wiz_chrono_cast',
   'wiz_chaos_idle', 'wiz_chaos_cast',
   // Thực thể & quái
-  'knight', 'elite_knight', 'chest', 'potion', 'frog', 'dragon', 'boss',
+  'knight', 'elite_knight', 'chest', 'potion', 'frog', 'dragon', 'boss', 'meteor_01',
   // Pháo đài & lửa
   'tower', 'tower_right', 'wall_top', 'wall_body',
   'flame', 'flame_1', 'flame_2', 'flame_3',

@@ -1123,10 +1123,22 @@ class ArcaneTouchGame {
       this.drawRageOverlay(ctx);
     } else if (!r?.jhinStage && this.drawing && this.stroke.length > 1) {
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      const onDoomsday = bgObj?.id === 'doomsday' && bgImg;
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#38bdf8'; ctx.shadowColor = '#60a5fa'; ctx.shadowBlur = 14; ctx.lineWidth = 7;
-      ctx.beginPath(); this.stroke.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.stroke();
+      ctx.beginPath();
+      this.stroke.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      if (onDoomsday) {
+        // Giữ viền tối và màu xanh khi nét vẽ đi qua sét sáng.
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#102952'; ctx.lineWidth = 9.5;
+        ctx.shadowColor = '#60a5fa'; ctx.shadowBlur = 10;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowColor = '#60a5fa'; ctx.shadowBlur = 14;
+      }
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 7; ctx.stroke();
       ctx.strokeStyle = '#ffffff'; ctx.shadowBlur = 0; ctx.lineWidth = 2.5; ctx.stroke();
       ctx.restore();
     }

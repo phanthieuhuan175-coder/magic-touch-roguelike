@@ -1,7 +1,109 @@
+const LIGHTNING_COLORS = ['#ffe066', '#52bcff', '#ff5363', '#46f39c'];
+const STRIKE_LIFE = 0.32;
+
+// Keep each strike anchored to its target while the corona and sparks fade.
+function makeBolt(x1, x2, y2) {
+  const spine = new Path2D(), forks = new Path2D();
+  const steps = Math.max(4, Math.ceil(y2 / 20));
+  const seed = x1 * 1.37 + y2;
+  spine.moveTo(x1, 0);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const side = i % 2 ? 1 : -1;
+    const x = x1 + (x2 - x1) * t + Math.sin(seed + i * 2.3) * 9 + Math.cos(seed * i) * 6;
+    const y = y2 * t + Math.cos(seed + i * 4) * 6;
+    spine.lineTo(x, y);
+    if (i % 5 === 2 && y2 - y > 45) {
+      forks.moveTo(x, y);
+      forks.lineTo(x + side * 18, y + 13);
+      forks.lineTo(x + side * 14, y + 19);
+      forks.lineTo(x + side * 32, y + 37);
+    }
+  }
+  spine.lineTo(x2, y2);
+  return { spine, forks };
+}
+
+// In a dense cast, extend one shared trunk per column and fork to each target.
+function groupedBolt(columns, x, y) {
+  const key = Math.round(x / 44);
+  let trunk = columns.get(key);
+  const first = !trunk;
+  if (first) {
+    trunk = { path: new Path2D(), points: [key * 44] };
+    trunk.path.moveTo(key * 44, 0);
+    columns.set(key, trunk);
+  }
+  const join = Math.max(0, Math.floor((y - 18) / 16));
+  while (trunk.points.length <= join) {
+    const i = trunk.points.length;
+    const px = key * 44 + Math.sin(key + i * 2.1) * 8 + Math.cos(i * 3.7) * 4;
+    trunk.points.push(px);
+    trunk.path.lineTo(px, i * 16);
+  }
+  const spine = first ? trunk.path : new Path2D();
+  const start = trunk.points[join];
+  spine.moveTo(start, join * 16);
+  spine.lineTo((start + x) / 2 + Math.sin(y) * 6, (join * 16 + y) / 2);
+  spine.lineTo(x, y);
+  // Future extensions must resume at the lowest point on the trunk.
+  if (first) spine.moveTo(start, join * 16);
+  return { spine };
+}
+
+function drawBolt(ctx, b) {
+  const a = b.life / b.maxLife;
+  const { spine, forks } = b.paths;
+  const width = b.crowded ? 0.7 : 1;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.strokeStyle = b.color;
+  ctx.globalAlpha = a * 0.55;
+  ctx.lineWidth = 1.4;
+  if (forks) ctx.stroke(forks);
+  ctx.globalAlpha = a * 0.25;
+  ctx.lineWidth = 12 * width;
+  ctx.stroke(spine);
+  ctx.globalAlpha = a;
+  ctx.lineWidth = 5 * width;
+  ctx.stroke(spine);
+  ctx.strokeStyle = '#ffffff';
+  ctx.globalAlpha = a * a;
+  ctx.lineWidth = 2 * width;
+  ctx.stroke(spine);
+
+  ctx.translate(b.x2, b.y2);
+  ctx.strokeStyle = b.color;
+  ctx.lineWidth = 1.8;
+  ctx.globalAlpha = a;
+  ctx.beginPath();
+  ctx.arc(0, 0, (5 + 26 * (1 - a)) * width, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  // Reuse the five random pairs of the original jagged beam. Boss hits
+  // previously had no beam, so their sparks must be deterministic.
+  for (let i = 0; i < 5; i++) {
+    const angle = i * Math.PI * 0.4 + (b.boss ? 0.2 : Math.random() * 0.45);
+    const size = b.boss ? 1 : 0.65 + Math.random() * 0.5;
+    const d = (1 - a) * 34 * width;
+    const end = d + 18 * size * a * width;
+    ctx.moveTo(Math.cos(angle) * d, Math.sin(angle) * d);
+    ctx.lineTo(Math.cos(angle) * end, Math.sin(angle) * end);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.globalAlpha = a * a;
+  ctx.fillRect(-3, -3, 6, 6);
+  ctx.restore();
+}
+
 export class VFXSystem {
   constructor() {
     this.particles = [];
     this.beams = [];
+    this.lightningIndex = -1;
+    this.lightning = null;
     this.rings = [];
     this.texts = [];
     this.shake = 0;
@@ -29,7 +131,7 @@ export class VFXSystem {
     this.hitStop = Math.max(this.hitStop, sec);
   }
 
-  burst(x, y, color, count = 12, speed = 130) {
+  burst(x, y, color, count = 12, speed = 130, minSize = 2) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = speed * (0.35 + Math.random() * 0.85);
@@ -38,11 +140,33 @@ export class VFXSystem {
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp - 25,
         g: 220,
-        size: 2 + Math.floor(Math.random() * 3),
+        size: minSize + Math.floor(Math.random() * 3),
         color,
         life: 0.35 + Math.random() * 0.35,
         maxLife: 0.7,
         glow: Math.random() < 0.65
+      });
+    }
+  }
+
+  meteorImpact(x, y) {
+    // Short-lived flash and fragments use the existing particle lifecycle.
+    this.ring(x, y, 23, '#ffdf85', 0.14);
+    this.particles.push({
+      x: x - 5, y: y - 5, vx: 0, vy: 0, g: 0, size: 10,
+      color: '#fff3ae', glow: true, life: 0.085, maxLife: 0.085
+    });
+    for (let i = 0; i < 16; i++) {
+      const angle = i * 2.4 + x * 0.1;
+      const rock = i % 3 === 0;
+      const speed = rock ? 95 + i * 4 : 145 + (i % 5) * 23;
+      const life = rock ? 0.35 : 0.12 + (i % 4) * 0.025;
+      this.particles.push({
+        x: x + Math.cos(angle) * 7, y: y + Math.sin(angle) * 7,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 48,
+        g: 470, size: rock ? 5 : 7 - i % 4,
+        color: rock ? '#842d1b' : (i % 2 ? '#ff701c' : '#ffe783'),
+        glow: !rock, life, maxLife: life
       });
     }
   }
@@ -66,6 +190,24 @@ export class VFXSystem {
     this.rings.push({ x, y, r: 6, maxR, color, life, maxLife: life });
   }
 
+  startLightning(x, y, count, echo) {
+    if (!echo || this.lightningIndex < 0) {
+      this.lightningIndex = (this.lightningIndex + 1) % LIGHTNING_COLORS.length;
+    }
+    const color = LIGHTNING_COLORS[this.lightningIndex];
+    this.lightning = { x, y, color, columns: count > 5 ? new Map() : null, life: STRIKE_LIFE };
+    return color;
+  }
+
+  strike(x1, x2, y2, boss = false) {
+    const { color, columns } = this.lightning;
+    this.beams.push({
+      x2, y2, color, crowded: !!columns, boss,
+      paths: columns ? groupedBolt(columns, x2, y2) : makeBolt(x1, x2, y2),
+      life: STRIKE_LIFE, maxLife: STRIKE_LIFE
+    });
+  }
+
   beam(x1, y1, x2, y2, color, jagged = false, life = 0.24) {
     this.beams.push({ x1, y1, x2, y2, color, jagged, life, maxLife: life });
   }
@@ -75,6 +217,10 @@ export class VFXSystem {
   }
 
   update(dt) {
+    if (this.lightning) {
+      this.lightning.life -= dt;
+      if (this.lightning.life <= 0) this.lightning = null;
+    }
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 42);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 1.9);
 
@@ -168,6 +314,28 @@ export class VFXSystem {
   }
 
   drawEffects(ctx, w, h) {
+    if (this.lightning) {
+      const { x, y, life, color } = this.lightning;
+      const a = life / STRIKE_LIFE;
+      ctx.save();
+      ctx.fillStyle = '#080e25';
+      ctx.globalAlpha = 0.32 * a;
+      ctx.fillRect(0, 0, w, h);
+      ctx.translate(x, y);
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.moveTo(4, 0);
+        ctx.lineTo((i % 2 ? 13 : 22) * a, 0);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.restore();
+    }
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
@@ -182,6 +350,7 @@ export class VFXSystem {
     }
 
     for (const b of this.beams) {
+      if (b.paths) { drawBolt(ctx, b); continue; }
       const a = b.life / b.maxLife;
       ctx.strokeStyle = b.color;
       ctx.globalAlpha = a;

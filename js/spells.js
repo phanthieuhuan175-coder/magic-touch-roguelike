@@ -61,14 +61,18 @@ export function executeSpell(game, sp, isEcho = false) {
   game.castAnim = 0.55;
   game.sfx.spell();
   game.vibrate([20, 30, 35]);
+  const lightning = sp.id === 'lightning';
+  const color = lightning
+    ? game.vfx.startLightning(game.w / 2 + 22, game.groundY - 62, r.enemies.length + Number(!!r.boss), isEcho)
+    : sp.color;
   game.vfx.floatText(
     game.w / 2,
     game.h * (isEcho ? 0.24 : 0.28),
     `${isEcho ? '⟲ ' : '✦ '}${sp.name.toUpperCase()}!`,
-    sp.color,
+    color,
     18
   );
-  game.vfx.addFlash(sp.color, 0.22);
+  if (!lightning) game.vfx.addFlash(sp.color, 0.22);
 
   switch (sp.id) {
     case 'hourglass':
@@ -81,11 +85,14 @@ export function executeSpell(game, sp, isEcho = false) {
       game.vfx.addHitStop(0.055);
       game.vfx.addShake(12);
       [...r.enemies].forEach((en) => {
-        game.vfx.beam(en.x + (Math.random() - 0.5) * 30, 0, en.x, en.y, '#ffe066', true, 0.32);
+        game.vfx.strike(en.x + (Math.random() - 0.5) * 30, en.x, en.y);
         en.balloons = [];
         game.dropEnemy(en, true);
       });
-      if (r.boss) damageBoss(game, 1);
+      if (r.boss) {
+        game.vfx.strike(r.boss.x, r.boss.x, r.boss.y, true);
+        damageBoss(game, 1);
+      }
       break;
 
     case 'fire':
@@ -271,13 +278,15 @@ export function updateHazards(game, dt) {
     } else if (hz.type === 'meteor') {
       hz.x += hz.vx * dt;
       hz.y += hz.vy * dt;
-      game.vfx.burst(hz.x, hz.y, '#ff924c', 1, 50);
+      game.vfx.burst(hz.x, hz.y, '#ff924c', 1, 50, 1);
       if (r.boss && Math.hypot(r.boss.x - hz.x, r.boss.y - hz.y) < 52) {
+        game.vfx.meteorImpact(hz.x, hz.y);
         damageBoss(game, 1);
         hz.life = 0;
       } else {
         for (const en of [...r.enemies]) {
           if (Math.hypot(en.x - hz.x, en.y - hz.y) < 46) {
+            game.vfx.meteorImpact(hz.x, hz.y);
             game.vfx.ring(hz.x, hz.y, 76, '#ff7043', 0.25);
             game.explodeRadius(hz.x, hz.y, 76, 'spell');
             hz.life = 0;
@@ -304,6 +313,53 @@ export function updateHazards(game, dt) {
   }
 }
 
+// Keep the long flame behind symbols. Local +X points back along the flight path.
+function drawMeteorTrail(ctx, hz) {
+  const phase = hz.vx + hz.life * 27;
+  const length = 52 + 7 * Math.sin(phase);
+  const bend = 3 * Math.sin(phase * 0.6);
+  ctx.save();
+  ctx.translate(hz.x, hz.y);
+  ctx.rotate(Math.atan2(-hz.vy, -hz.vx));
+
+  function flame(len, width, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, -width);
+    ctx.lineTo(len * 0.65, -width * 0.54);
+    ctx.lineTo(len * 0.48, -width * 0.18);
+    ctx.lineTo(len, bend);
+    ctx.lineTo(len * 0.4, width * 0.36);
+    ctx.lineTo(len * 0.73, width * 0.58);
+    ctx.lineTo(0, width);
+    ctx.closePath();
+    ctx.fill();
+  }
+  flame(length, 11, 'rgba(179, 34, 21, 0.8)');
+  flame(length * 0.69, 8, '#ff621a');
+  flame(length * 0.41, 5, '#ffdf69');
+
+  const heat = ctx.createRadialGradient(0, 0, 8, 0, 0, 17);
+  heat.addColorStop(0, '#ffb12e');
+  heat.addColorStop(0.48, 'rgba(255, 89, 12, 0.65)');
+  heat.addColorStop(1, 'rgba(255, 61, 0, 0)');
+  ctx.fillStyle = heat;
+  ctx.fillRect(-17, -17, 34, 34);
+  ctx.restore();
+}
+
+function drawMeteor(game, ctx, hz) {
+  const sprite = game.sprites.ext.meteor_01;
+  if (sprite) {
+    // Derive spin from velocity without consuming gameplay randomness.
+    const spin = (Math.floor(hz.vx) % 2 ? 1 : -1) * (2 + Math.abs(hz.vy) % 2);
+    game.sprites.draw(ctx, sprite, hz.x, hz.y, 26, { rot: hz.vx + spin * hz.life });
+  } else {
+    ctx.fillStyle = '#ff924c'; ctx.beginPath(); ctx.arc(hz.x, hz.y, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(hz.x, hz.y, 5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 export function drawHazardsUnder(game, ctx) {
   const r = game.run;
   for (const hz of r.hazards) {
@@ -321,6 +377,8 @@ export function drawHazardsUnder(game, ctx) {
       ctx.restore();
       ctx.fillStyle = '#090412';
       ctx.beginPath(); ctx.arc(hz.x, hz.y, 14, 0, Math.PI * 2); ctx.fill();
+    } else if (hz.type === 'meteor') {
+      drawMeteorTrail(ctx, hz);
     } else if (hz.type === 'firepatch') {
       ctx.fillStyle = 'rgba(255, 107, 74, 0.78)';
       ctx.fillRect(hz.x - 24, hz.y, 48, 8);
@@ -335,8 +393,7 @@ export function drawHazardsOver(game, ctx) {
     if (hz.type === 'dragon') {
       drawSerpentDragon(game, ctx, hz);
     } else if (hz.type === 'meteor') {
-      ctx.fillStyle = '#ff924c'; ctx.beginPath(); ctx.arc(hz.x, hz.y, 11, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(hz.x, hz.y, 5, 0, Math.PI * 2); ctx.fill();
+      drawMeteor(game, ctx, hz);
     } else if (hz.type === 'fireball') {
       ctx.fillStyle = '#ff5252'; ctx.beginPath(); ctx.arc(hz.x, hz.y, 6, 0, Math.PI * 2); ctx.fill();
     } else if (hz.type === 'tornado') {
@@ -353,34 +410,98 @@ export function drawHazardsOver(game, ctx) {
   }
 }
 
-function drawSerpentDragon(game, ctx, hz) {
-  const len = hz.trail.length;
-  // 1. Vẽ thân & đuôi rồng lửa uốn lượn dọc theo mảng trail
-  ctx.save();
-  for (let i = 0; i < len; i++) {
-    const pt = hz.trail[i];
-    const ratio = (i + 1) / Math.max(1, len);
-    const rad = 5 + ratio * 15;
-
-    // Quầng lửa bên ngoài
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 110, 40, 0.55)' : 'rgba(253, 224, 71, 0.45)';
-    ctx.beginPath(); ctx.arc(pt.x, pt.y, rad * 1.35, 0, Math.PI * 2); ctx.fill();
-
-    // Vảy thân rồng đỏ & sống lưng vàng
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#dc2626';
-    ctx.beginPath(); ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fb923c';
-    ctx.beginPath(); ctx.arc(pt.x, pt.y - rad * 0.25, rad * 0.58, 0, Math.PI * 2); ctx.fill();
-    if (i % 2 === 0) {
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(Math.round(pt.x - 2), Math.round(pt.y - rad - 3), 4, 5);
-    }
+// Dựng thân từ các điểm hiển thị riêng, không đổi trail dùng cho va chạm.
+function drawDragonBody(ctx, hz) {
+  const spine = [];
+  let distance = 0;
+  for (const p of hz.trail) {
+    const prev = spine[spine.length - 1];
+    if (prev) distance += Math.hypot(p.x - prev.x, p.y - prev.y);
+    spine.push({ x: p.x, y: p.y, distance });
   }
-  ctx.restore();
+  const last = spine[spine.length - 1];
+  if (!last) return;
+  const gap = Math.hypot(hz.x - last.x, hz.y - last.y);
+  if (gap > 1) {
+    distance += gap;
+    spine.push({ x: hz.x, y: hz.y, distance });
+  }
+  if (distance < 8) return;
 
-  // 2. Vẽ đầu Rồng to phóng đại xoay theo hướng bay (tự lật khi quay ngược)
+  // Pháp tuyến theo đường bay. Thu nhỏ về đuôi và khớp với thân trong PNG.
+  for (let i = 0; i < spine.length; i++) {
+    const p = spine[i];
+    const a = spine[i - 1] || p, b = spine[i + 1] || p;
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    const radius = Math.min(11, 1 + 12 * p.distance / distance, 3 + (distance - p.distance) * 0.24);
+    p.nx = -Math.sin(angle) * radius;
+    p.ny = Math.cos(angle) * radius;
+  }
+
+  // Nối hai mép bằng đường cong bậc hai để các lớp màu uốn theo sống lưng.
+  function band(width, color) {
+    ctx.beginPath();
+    for (const side of [width, -width]) {
+      const step = side > 0 ? 1 : -1;
+      let i = step > 0 ? 0 : spine.length - 1;
+      let x = spine[i].x + spine[i].nx * side;
+      let y = spine[i].y + spine[i].ny * side;
+      ctx.lineTo(x, y);
+      for (i += step; i >= 0 && i < spine.length; i += step) {
+        const p = spine[i];
+        const nextX = p.x + p.nx * side, nextY = p.y + p.ny * side;
+        ctx.quadraticCurveTo(x, y, (x + nextX) / 2, (y + nextY) / 2);
+        x = nextX; y = nextY;
+      }
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  band(1.55, 'rgba(255, 87, 16, 0.26)');
+  ctx.globalCompositeOperation = 'source-over';
+  band(1.12, '#49132b');
+  band(0.96, '#ac2135');
+  band(0.73, '#da3127');
+  band(0.39, '#ff781e');
+
+  // Vảy chồng lớp và gai lửa thu nhỏ theo độ rộng của thân.
+  for (let i = 1; i < spine.length - 1; i++) {
+    const { x, y, nx, ny, distance: d } = spine[i];
+    if (distance - d < 20) continue;
+    ctx.save();
+    ctx.transform(ny, -nx, nx, ny, x, y);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0.34, 0.55 * side);
+      ctx.lineTo(-1.05, 1.42 * side);
+      ctx.lineTo(-0.52, 0.62 * side);
+      ctx.lineTo(-0.95, 0.26 * side);
+      ctx.lineTo(-0.12, 0.05 * side);
+      ctx.closePath();
+      ctx.fillStyle = '#b51e2d';
+      ctx.fill();
+      ctx.strokeStyle = '#60132a'; ctx.lineWidth = 0.11; ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0.22, 0.55 * side);
+      ctx.lineTo(-0.95, 1.33 * side);
+      ctx.lineTo(-0.26, 0.56 * side);
+      ctx.fillStyle = '#ff9230'; ctx.fill();
+    }
+    ctx.restore();
+  }
+  band(0.22, '#ff771c');
+  band(0.1, '#ffe475');
+  ctx.restore();
+}
+
+function drawSerpentDragon(game, ctx, hz) {
+  drawDragonBody(ctx, hz);
+
   const facingLeft = Math.abs(hz.angle) > Math.PI / 2;
   game.sprites.draw(ctx, game.sprites.getEntity('dragon'), hz.x, hz.y, BALANCE.dragonHeadH, {
     rot: hz.angle,
