@@ -43,7 +43,7 @@ export function tryCastSpell(game, id, forceFree = false) {
     r.mana = Math.min(100, r.mana + ov * 15);
   }
 
-  executeSpell(game, sp, false);
+  executeSpell(game, sp, false, id === 'dragon' && game.dragonControl && !forceFree);
 
   // Thẻ Vang Vọng Cổ Ngữ (25% tự kích hoạt lại sau 1.1s)
   if (!forceFree && game.hasCard('spell_echo') && Math.random() < 0.25) {
@@ -55,7 +55,7 @@ export function tryCastSpell(game, id, forceFree = false) {
   return true;
 }
 
-export function executeSpell(game, sp, isEcho = false) {
+export function executeSpell(game, sp, isEcho = false, guided = false) {
   const r = game.run;
   const slowMult = 1 + game.cardCount('bitter_wind') * 0.35;
   game.castAnim = 0.55;
@@ -111,16 +111,16 @@ export function executeSpell(game, sp, isEcho = false) {
       break;
 
     case 'dragon': {
-      // RỒNG KHỔNG LỒ UỐN LƯỢN 3 VÒNG QUA LẠI
       const fury = game.hasCard('dragon_fury');
-      const dur = fury ? 5.6 : 4.4;
+      const dur = guided ? (fury ? 6.2 : 5) : (fury ? 5.6 : 4.4);
       r.hazards.push({
         type: 'dragon',
         t: 0,
         dur,
-        x: -24,
-        y: game.groundY * 0.18,
-        angle: 0,
+        x: guided ? game.w / 2 + 22 : -24,
+        y: guided ? game.groundY - 62 : game.groundY * 0.18,
+        angle: guided ? -Math.PI / 2 : 0,
+        ...(guided ? { guided: true, target: null, speed: 0 } : {}),
         bossHitCd: 0,
         maxSegs: fury ? 26 : 19,
         trail: [],
@@ -180,8 +180,10 @@ export function executeSpell(game, sp, isEcho = false) {
 
     case 'blizzard':
       r.timers.blizzard = 4.0 * slowMult;
+      game.vfx.blizzardDuration = r.timers.blizzard;
       r.enemies.forEach((en) => {
         en.frozen = Math.max(en.frozen, 4.0 * slowMult);
+        game.vfx.iceShells.add(en);
         game.vfx.burst(en.x, en.y, '#80e5ff', 8, 70);
       });
       break;
@@ -213,6 +215,38 @@ export function executeSpell(game, sp, isEcho = false) {
   }
 }
 
+function steerDragon(game, hz, dt) {
+  if (hz.t >= 5 - 1e-9) {
+    hz.t = Math.max(5, hz.t);
+    hz.target = null;
+  }
+  const r = game.run;
+  let goal = hz.target;
+  if (!goal) {
+    for (const en of r.enemies) {
+      if (en.kind !== 'knight' && en.kind !== 'elite') continue;
+      if (!goal || en.y > goal.y) goal = en;
+    }
+    goal ||= r.boss || {
+      x: game.w * (0.5 + 0.32 * Math.cos(hz.t * 2.7)),
+      y: game.groundY * (0.46 + 0.28 * Math.sin(hz.t * 2.7))
+    };
+  }
+  const dx = Math.max(24, Math.min(game.w - 24, goal.x)) - hz.x;
+  const dy = Math.max(24, Math.min(game.groundY - 14, goal.y)) - hz.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 1) { hz.speed = 0; return; }
+  const delta = Math.atan2(dy, dx) - hz.angle;
+  const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+  const step = Math.max(-dt * 12, Math.min(dt * 12, turn));
+  hz.angle = Math.atan2(Math.sin(hz.angle + step), Math.cos(hz.angle + step));
+  const speed = Math.min(620, distance * 11);
+  hz.speed += (speed - hz.speed) * (1 - Math.exp(-14 * dt));
+  const move = Math.min(distance, hz.speed * dt) * Math.max(0, Math.cos(turn - step));
+  hz.x += Math.cos(hz.angle) * move;
+  hz.y += Math.sin(hz.angle) * move;
+}
+
 export function updateHazards(game, dt) {
   const r = game.run;
   for (let i = r.hazards.length - 1; i >= 0; i--) {
@@ -233,15 +267,18 @@ export function updateHazards(game, dt) {
     if (hz.type === 'dragon') {
       hz.t += dt;
       if (hz.bossHitCd > 0) hz.bossHitCd -= dt;
-      const p = Math.min(1, hz.t / hz.dur);
-      const prevX = hz.x, prevY = hz.y;
-
-      // 3 lượt lượn Trái→Phải→Trái→Phải kết hợp sóng sin mềm mại
-      const sweep = Math.cos(p * Math.PI * 3);
-      hz.x = game.w * 0.5 - sweep * (game.w * 0.56);
-      const baseY = game.groundY * (0.18 + p * 0.62);
-      hz.y = baseY + Math.sin(hz.t * 8.5) * 26;
-      hz.angle = Math.atan2(hz.y - prevY, hz.x - prevX);
+      if (hz.guided) {
+        steerDragon(game, hz, dt);
+        if (hz.life < 1e-9) hz.life = 0;
+      } else {
+        const p = Math.min(1, hz.t / hz.dur);
+        const prevX = hz.x, prevY = hz.y;
+        const sweep = Math.cos(p * Math.PI * 3);
+        hz.x = game.w * 0.5 - sweep * (game.w * 0.56);
+        const baseY = game.groundY * (0.18 + p * 0.62);
+        hz.y = baseY + Math.sin(hz.t * 8.5) * 26;
+        hz.angle = Math.atan2(hz.y - prevY, hz.x - prevX);
+      }
 
       // Lưu vết đốt thân đều khoảng cách để rồng dài & uốn lượn mượt
       const last = hz.trail[hz.trail.length - 1];
@@ -306,6 +343,7 @@ export function updateHazards(game, dt) {
     } else if (hz.type === 'blackhole' && hz.life <= 0) {
       game.sfx.explode();
       game.vfx.ring(hz.x, hz.y, 135, '#c77dff', 0.4);
+      releaseVoidSparks(game.vfx, hz.x, hz.y);
       game.explodeRadius(hz.x, hz.y, 135, 'spell');
     }
 
@@ -360,23 +398,105 @@ function drawMeteor(game, ctx, hz) {
   }
 }
 
+// Use the existing particle lifecycle without consuming gameplay randomness.
+function releaseVoidSparks(vfx, x, y) {
+  for (let i = 0; i < 24; i++) {
+    const a = i * 2.4, speed = 165 + (i % 5) * 37;
+    const life = 0.24 + (i % 4) * 0.055;
+    vfx.particles.push({
+      x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+      g: 0, size: 2 + i % 3, glow: true, color: i % 3 ? '#ad69ff' : '#dcefff',
+      life, maxLife: life
+    });
+  }
+}
+
+let voidArm;
+function drawVoidDisk(ctx, sprites, angle) {
+  ctx.save();
+  ctx.scale(1, 0.52);
+  ctx.rotate(angle);
+  if (sprites.ext.blackhole_ring) {
+    sprites.draw(ctx, sprites.ext.blackhole_ring, 0, 0, 152);
+  } else {
+    if (!voidArm) {
+      voidArm = new Path2D();
+      voidArm.moveTo(-69, 0);
+      voidArm.bezierCurveTo(-48, -56, 43, -44, 35, 4);
+      voidArm.bezierCurveTo(30, 32, -12, 35, -18, 9);
+      voidArm.bezierCurveTo(-3, 28, 35, 6, 18, -13);
+      voidArm.bezierCurveTo(-1, -33, -45, -29, -69, 0);
+    }
+    const plasma = ctx.createRadialGradient(0, 0, 19, 0, 0, 70);
+    plasma.addColorStop(0, '#fff4ff');
+    plasma.addColorStop(0.26, '#e6acff');
+    plasma.addColorStop(0.54, '#9745ff');
+    plasma.addColorStop(1, 'rgba(78, 44, 226, 0.25)');
+    ctx.fillStyle = plasma;
+    ctx.strokeStyle = '#bf8cff';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      ctx.fill(voidArm);
+      ctx.stroke(voidArm);
+      ctx.rotate(Math.PI * 2 / 3);
+    }
+  }
+  ctx.restore();
+}
+
+function drawBlackHole(ctx, sprites, hz) {
+  const age = 4 - hz.life;
+  const collapse = Math.max(0, 1 - hz.life / 0.48);
+  const scale = (0.35 + 0.65 * Math.min(1, age / 0.18)) * (1 - 0.86 * collapse ** 2);
+  const angle = age * 2.1 + collapse ** 2 * 2.6;
+  ctx.save();
+  ctx.translate(hz.x, hz.y);
+  ctx.rotate(-0.29);
+  ctx.scale(scale, scale);
+  const halo = ctx.createRadialGradient(0, 0, 16, 0, 0, 84);
+  halo.addColorStop(0, '#41117d');
+  halo.addColorStop(0.52, 'rgba(34, 7, 86, 0.76)');
+  halo.addColorStop(1, 'rgba(21, 2, 54, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(-84, -84, 168, 168);
+  drawVoidDisk(ctx, sprites, angle);
+
+  for (let i = 0; i < 36; i++) {
+    const t = (age * (0.5 + i % 4 * 0.1) + i * 0.618) % 1;
+    const radius = 94 - 75 * t;
+    const a = i * 2.4 + angle + 3 * t * t;
+    const size = i % 4 === 0 ? 3 : 2;
+    ctx.globalAlpha = Math.min(1, t * 6);
+    ctx.fillStyle = i % 3 ? '#ddadff' : '#9ebcff';
+    ctx.fillRect(Math.cos(a) * radius, Math.sin(a) * radius * 0.66, size, size);
+  }
+  ctx.globalAlpha = 1;
+  const rim = ctx.createRadialGradient(0, 0, 16, 0, 0, 28);
+  rim.addColorStop(0, '#fffaff');
+  rim.addColorStop(0.26, '#d28aff');
+  rim.addColorStop(1, 'rgba(159, 54, 255, 0)');
+  ctx.fillStyle = rim;
+  ctx.fillRect(-28, -28, 56, 56);
+  ctx.fillStyle = '#070218';
+  ctx.beginPath();
+  ctx.arc(0, 0, 16, 0, Math.PI * 2);
+  ctx.fill();
+  // Near edge crosses the core to give the disk depth.
+  ctx.beginPath();
+  ctx.moveTo(-53, 1);
+  ctx.quadraticCurveTo(0, 16, 53, 1);
+  ctx.quadraticCurveTo(0, 9, -53, 1);
+  ctx.fillStyle = '#ffeaff';
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawHazardsUnder(game, ctx) {
   const r = game.run;
   for (const hz of r.hazards) {
     if (hz.delay && hz.delay > 0) continue;
     if (hz.type === 'blackhole') {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = '#c77dff';
-      ctx.lineWidth = 3;
-      for (let k = 0; k < 3; k++) {
-        ctx.beginPath();
-        ctx.arc(hz.x, hz.y, 14 + k * 12 + Math.sin(game.time * 8 + k) * 3, game.time * 4 + k, game.time * 4 + k + 4.2);
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.fillStyle = '#090412';
-      ctx.beginPath(); ctx.arc(hz.x, hz.y, 14, 0, Math.PI * 2); ctx.fill();
+      drawBlackHole(ctx, game.sprites, hz);
     } else if (hz.type === 'meteor') {
       drawMeteorTrail(ctx, hz);
     } else if (hz.type === 'firepatch') {
@@ -500,11 +620,34 @@ function drawDragonBody(ctx, hz) {
 }
 
 function drawSerpentDragon(game, ctx, hz) {
+  ctx.save();
+  if (hz.guided) ctx.globalAlpha *= Math.min(1, hz.life / 0.24);
   drawDragonBody(ctx, hz);
 
   const facingLeft = Math.abs(hz.angle) > Math.PI / 2;
-  game.sprites.draw(ctx, game.sprites.getEntity('dragon'), hz.x, hz.y, BALANCE.dragonHeadH, {
+  game.sprites.draw(ctx, game.sprites.ext.dragon_head || game.sprites.getEntity('dragon'), hz.x, hz.y, BALANCE.dragonHeadH, {
     rot: hz.angle,
     scaleY: facingLeft ? -1 : 1
   });
+  ctx.restore();
+  if (!hz.guided || hz.t >= 5) return;
+  ctx.save();
+  const cx = game.w / 2;
+  ctx.fillStyle = '#1b0e21ed';
+  ctx.fillRect(cx - 84, 79, 168, 24);
+  ctx.fillStyle = '#ff8424';
+  ctx.fillRect(cx - 84, 100, 168 * (1 - hz.t / 5), 3);
+  ctx.fillStyle = '#ffdf89';
+  ctx.font = 'bold 11px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText((hz.target ? 'ĐANG DẪN RỒNG' : 'LƯỚT ĐỂ DẪN RỒNG') + ' · ' + (Math.ceil((5 - hz.t) * 10) / 10).toFixed(1) + 's', cx, 94);
+  if (hz.target) {
+    ctx.strokeStyle = '#ffce56';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(hz.target.x, hz.target.y, 14, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.fillRect(hz.target.x - 3, hz.target.y - 3, 6, 6);
+  }
+  ctx.restore();
 }

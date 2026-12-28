@@ -370,6 +370,7 @@ export class UIController {
       const curBg = g.settings.background || 'auto';
       const commitMs = Math.round((g.settings.kanjiCommitDelay || 0.42) * 1000);
       body.innerHTML = `
+        <div class="set-row"><label for="opt-dragon">Dragon Control<small>Bật để dẫn rồng 5 giây. Tắt để bay 3 lượt. Áp dụng từ lần vẽ W tiếp theo trong phiên này.</small></label><input type="checkbox" id="opt-dragon" ${g.dragonControl ? 'checked' : ''} /></div>
         <div class="set-row">
           <label>Bối cảnh (Background)<small>Tự động ẩn núi cũ khi chọn ảnh nền</small></label>
           <select id="opt-bg" style="max-width:155px;padding:6px;border-radius:7px;background:#182742;color:#fff;border:1px solid #355282;font-size:11px;font-weight:700;">
@@ -385,6 +386,7 @@ export class UIController {
         </div>
         ${g.run && g.prevState === 'PLAYING' ? '<button id="opt-quit-run" class="btn btn-danger" style="width:100%;margin-top:6px;">Lưu & Về màn hình chờ</button>' : ''}
       `;
+      document.getElementById('opt-dragon').onchange = e => { g.dragonControl = e.target.checked; };
       document.getElementById('opt-bg').onchange = (e) => { g.settings.background = e.target.value; g.saveSettings(); };
       document.getElementById('opt-sfx').onchange = (e) => { g.settings.sfx = e.target.checked; g.sfx.enabled = g.settings.sfx; g.saveSettings(); };
       document.getElementById('opt-haptics').onchange = (e) => { g.settings.haptics = e.target.checked; g.saveSettings(); };

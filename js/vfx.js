@@ -1,5 +1,6 @@
 const LIGHTNING_COLORS = ['#ffe066', '#52bcff', '#ff5363', '#46f39c'];
 const STRIKE_LIFE = 0.32;
+const BARRIER_RIPPLE = 0.42;
 
 // Keep each strike anchored to its target while the corona and sparks fade.
 function makeBolt(x1, x2, y2) {
@@ -100,7 +101,11 @@ function drawBolt(ctx, b) {
 
 export class VFXSystem {
   constructor() {
+    this.fireHits = [];
+    this.barrierHits = [];
     this.particles = [];
+    this.iceShells = new WeakSet();
+    this.blizzardDuration = 4;
     this.beams = [];
     this.lightningIndex = -1;
     this.lightning = null;
@@ -116,6 +121,104 @@ export class VFXSystem {
       s: Math.random() < 0.25 ? 2 : 1,
       p: Math.random() * Math.PI * 2
     }));
+  }
+
+  // Derive snow from the spell clock so drawing never advances gameplay RNG.
+  drawBlizzard(ctx, w, h, remaining) {
+    const t = Math.max(0, this.blizzardDuration - remaining);
+    const fade = Math.min(1, remaining * 3);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const mist = ctx.createLinearGradient(0, 0, 0, h);
+    mist.addColorStop(0, '#55ceff50');
+    mist.addColorStop(0.65, '#327bda26');
+    mist.addColorStop(1, '#66eaff00');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, 0, w, h);
+    if (t < 0.7) {
+      const x = (w + 300) * t / 0.7 - 150;
+      const gust = ctx.createLinearGradient(x - 120, 0, x + 120, -60);
+      gust.addColorStop(0, '#71dcff00');
+      gust.addColorStop(0.55, '#bafaff55');
+      gust.addColorStop(1, '#71dcff00');
+      ctx.fillStyle = gust;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.fillStyle = ctx.strokeStyle = '#dcfcff';
+    for (let i = 0; i < 96; i++) {
+      const travel = t * (95 + i % 9 * 26);
+      const x = Math.floor((i * 137.51 + travel * 1.55) % (w + 48)) - 24;
+      const y = Math.floor((i * i * 17.3 + travel) % h);
+      ctx.globalAlpha = fade * (0.32 + i % 5 * 0.13);
+      if (i % 8 === 0) {
+        ctx.fillRect(x - 3, y, 7, 1);
+        ctx.fillRect(x, y - 3, 1, 7);
+        ctx.fillRect(x - 1, y - 1, 3, 3);
+      } else if (i % 3 === 0) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 14, y + 9);
+        ctx.stroke();
+      } else {
+        const s = 1 + i % 2;
+        ctx.fillRect(x, y, s, s);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawIceShell(ctx, en, height) {
+    ctx.save();
+    ctx.translate(Math.round(en.x), Math.round(en.y));
+    ctx.scale(height / 54, height / 54);
+    ctx.globalAlpha *= Math.min(1, 0.4 + en.frozen * 3);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#acfbff';
+    ctx.fillStyle = '#42caff55';
+    ctx.beginPath();
+    ctx.moveTo(-17, 24);
+    ctx.lineTo(-23, 6); ctx.lineTo(-17, -17);
+    ctx.lineTo(-6, -23); ctx.lineTo(12, -21);
+    ctx.lineTo(21, -9); ctx.lineTo(23, 13);
+    ctx.lineTo(13, 26); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.fillStyle = '#238be6aa';
+      ctx.beginPath();
+      ctx.moveTo(1, 25); ctx.lineTo(25, -8);
+      ctx.lineTo(22, 17); ctx.lineTo(14, 25);
+      ctx.fill();
+      ctx.fillStyle = '#88efffce';
+      ctx.beginPath();
+      ctx.moveTo(6, 25); ctx.lineTo(25, -8);
+      ctx.lineTo(14, 22); ctx.fill();
+      ctx.restore();
+    }
+    ctx.strokeStyle = '#efffff';
+    ctx.beginPath();
+    ctx.moveTo(-19, -7); ctx.lineTo(-16, -16); ctx.lineTo(-6, -21);
+    ctx.moveTo(-9, 24); ctx.lineTo(2, 10); ctx.lineTo(3, 22);
+    if (en.frozen < 0.65) {
+      ctx.moveTo(12, -21); ctx.lineTo(4, -9); ctx.lineTo(9, -5);
+      ctx.lineTo(-4, 8); ctx.moveTo(4, -9); ctx.lineTo(-6, -6);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  shatterIce(en) {
+    if (!this.iceShells.delete(en)) return;
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5 + en.x;
+      this.particles.push({
+        x: en.x + 15 * Math.cos(a), y: en.y + 17 * Math.sin(a),
+        vx: 85 * Math.cos(a), vy: 75 * Math.sin(a) - 46, g: 320,
+        size: 2 + i % 3, color: i % 2 ? '#66ddff' : '#eaffff',
+        life: 0.36, maxLife: 0.36, glow: true
+      });
+    }
   }
 
   addShake(amount) {
@@ -147,6 +250,194 @@ export class VFXSystem {
         glow: Math.random() < 0.65
       });
     }
+  }
+
+  barrierHit(x) {
+    this.barrierHits.push({ x, life: BARRIER_RIPPLE });
+  }
+
+  drawBarrier(ctx, w, y, remaining) {
+    const left = 60, right = w - left;
+    const elapsed = 7 - remaining;
+    const fade = Math.min(1, remaining / 0.55);
+    const pulse = 0.5 + 0.5 * Math.cos(elapsed * 5);
+    ctx.save();
+    ctx.translate(0, y);
+
+    // The bright center stays at the collision height until the timer expires.
+    const aura = ctx.createLinearGradient(0, -19, 0, 19);
+    aura.addColorStop(0, 'rgba(19, 69, 255, 0)');
+    aura.addColorStop(0.5, 'rgba(20, 94, 247, 0.74)');
+    aura.addColorStop(1, 'rgba(19, 69, 255, 0)');
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = aura;
+    ctx.fillRect(left, -19, right - left, 38);
+
+    const pitch = (right - left) / 15;
+    const sweep = (elapsed * 110) % (right - left);
+    for (let i = 0; i < 15; i++) {
+      const x = left + (i + 0.5) * pitch;
+      let light = Math.max(0, 1 - Math.abs(x - left - sweep) / 26) * 0.45;
+      for (const hit of this.barrierHits) {
+        const t = 1 - hit.life / BARRIER_RIPPLE;
+        const delta = Math.abs(x - hit.x) - 110 * t;
+        light = Math.max(light, (1 - t) * Math.max(0, 1 - Math.abs(delta) / 24));
+      }
+      const height = 11 * fade + light * 5;
+      ctx.beginPath();
+      ctx.moveTo(x, -height);
+      ctx.lineTo(x + pitch / 2, -height / 2);
+      ctx.lineTo(x + pitch / 2, height / 2);
+      ctx.lineTo(x, height);
+      ctx.lineTo(x - pitch / 2, height / 2);
+      ctx.lineTo(x - pitch / 2, -height / 2);
+      ctx.closePath();
+      ctx.fillStyle = light > 0.5 ? '#ceffff' : '#318aff';
+      ctx.globalAlpha = fade * (0.22 + light * 0.7);
+      ctx.fill();
+      ctx.strokeStyle = '#94f6ff';
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = fade * (0.48 + light * 0.5);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#1640af';
+    ctx.fillRect(left, -2, right - left, 4);
+    ctx.fillStyle = '#a8faff';
+    ctx.fillRect(left, -1, right - left, 2);
+
+    for (const hit of this.barrierHits) {
+      const a = hit.life / BARRIER_RIPPLE;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#e0ffff';
+      ctx.lineWidth = 2 * a;
+      ctx.beginPath();
+      ctx.ellipse(hit.x, 0, 5 + 34 * (1 - a), 4 + 16 * (1 - a), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Faceted crystals at the tower edges.
+    for (const x of [left, right]) {
+      ctx.save();
+      ctx.translate(x, 0);
+      ctx.globalAlpha = 0.55 + 0.45 * fade;
+      ctx.fillStyle = '#151634';
+      ctx.fillRect(-10, -4, 20, 8);
+      ctx.fillStyle = '#cc9455';
+      ctx.fillRect(-9, -2, 18, 4);
+      ctx.strokeStyle = '#101638';
+      ctx.lineWidth = 3;
+      ctx.fillStyle = '#2449a8';
+      ctx.beginPath();
+      ctx.moveTo(0, -15); ctx.lineTo(8, 0); ctx.lineTo(0, 15); ctx.lineTo(-8, 0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+      ctx.fillStyle = '#48bcff';
+      ctx.beginPath();
+      ctx.moveTo(-8, 0); ctx.lineTo(0, -15); ctx.lineTo(8, 0);
+      ctx.fill();
+      ctx.fillStyle = '#427aff';
+      ctx.beginPath();
+      ctx.moveTo(0, -15); ctx.lineTo(8, 0); ctx.lineTo(0, 15);
+      ctx.lineTo(3, 0); ctx.fill();
+      ctx.fillStyle = '#a3f9ff';
+      ctx.beginPath();
+      ctx.moveTo(0, -12); ctx.lineTo(4, 0); ctx.lineTo(0, 11); ctx.lineTo(-4, 0);
+      ctx.fill();
+      ctx.globalAlpha *= 0.65 + 0.35 * pulse;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-2, -6, 2, 7);
+      ctx.fillRect(-4, -4, 6, 2);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  fireWallHit(x, ground) {
+    this.fireHits.push({ x, life: 0.36 });
+    const label = this.texts.find(t => t.blocks && t.life > 0.2);
+    if (label) {
+      label.blocks++;
+      label.x += (x - label.x) / label.blocks;
+      label.text = `🔥 CHẶN ×${label.blocks}`;
+      label.life = label.maxLife;
+      label.y = ground - 82;
+    } else {
+      this.texts.push({
+        x, y: ground - 82, text: '🔥 CHẶN!', color: '#ffbd56', size: 13,
+        life: 0.8, maxLife: 0.8, blocks: 1
+      });
+    }
+  }
+
+  drawFireWall(ctx, w, ground, time, charges) {
+    if (!charges && !this.fireHits.length) return;
+    const frame = Math.floor(time * 14);
+    const base = ground - 3;
+    ctx.save();
+    if (charges) {
+      const glow = ctx.createLinearGradient(0, base - 48, 0, base + 24);
+      glow.addColorStop(0, 'rgba(255, 78, 0, 0)');
+      glow.addColorStop(0.64, 'rgba(255, 95, 12, 0.48)');
+      glow.addColorStop(1, 'rgba(255, 78, 0, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(60, base - 48, w - 120, 72);
+    }
+
+    // Build a stepped flame silhouette on a two-pixel grid. A hit can
+    // still flare at its own position after the final charge is gone.
+    for (let x = 66; x < w - 66; x += 2) {
+      const wave = Math.sin(x * 0.16 + frame * 0.46);
+      const tip = Math.sin(x * 0.39 + wave * 1.8 - frame * 0.32);
+      let height = charges ? (9 + charges * 2 + 4 * wave + 10 * Math.max(0, tip)) : 0;
+      let flare = 0;
+      for (const hit of this.fireHits) {
+        const proximity = Math.max(0, 1 - Math.abs(x - hit.x) / 27);
+        flare = Math.max(flare, proximity * (44 + 12 * tip) * hit.life / 0.36);
+      }
+      height = 2 * Math.round((height + flare) / 2);
+      if (height <= 0) continue;
+      ctx.fillStyle = '#c82c1c';
+      ctx.fillRect(x, base - height, 2, height);
+      const orange = 2 * Math.floor(height * 0.4);
+      ctx.fillStyle = '#ff6315';
+      ctx.fillRect(x, base - orange, 2, orange);
+      const gold = 2 * Math.max(0, Math.floor(height * 0.24 + wave));
+      ctx.fillStyle = '#ffbe22';
+      ctx.fillRect(x, base - gold, 2, gold);
+      ctx.fillStyle = '#fff4a3';
+      const core = 2 * Math.floor(gold / 4);
+      ctx.fillRect(x, base - core, 2, core);
+    }
+    if (charges) {
+      // Deterministic embers keep the gameplay random sequence intact.
+      for (let i = 0; i < 16; i++) {
+        const t = (time * (0.9 + i % 4 * 0.23) + i * 0.618) % 1;
+        const x = 70 + (i * 83) % (w - 140) + Math.sin(t * 5 + i) * 4;
+        ctx.globalAlpha = 1 - t;
+        ctx.fillStyle = i % 3 ? '#ffb528' : '#fff5b3';
+        ctx.fillRect(Math.round(x), base - Math.round(12 + t * 44), 2, 3);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawFireCharges(ctx, cx, y, charges) {
+    ctx.save();
+    ctx.fillStyle = '#281320';
+    ctx.fillRect(cx - 24, y - 5, 48, 10);
+    for (let i = 0; i < 4; i++) {
+      const x = cx - 18 + 12 * i;
+      ctx.fillStyle = i < charges ? '#ff8b22' : '#714858';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y);
+      ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y);
+      ctx.fill();
+      ctx.fillStyle = i < charges ? '#fff7a6' : '#281320';
+      ctx.fillRect(x - 2, y - 2, 4, 4);
+    }
+    ctx.restore();
   }
 
   meteorImpact(x, y) {
@@ -217,6 +508,12 @@ export class VFXSystem {
   }
 
   update(dt) {
+    for (let i = this.barrierHits.length - 1; i >= 0; i--) {
+      if ((this.barrierHits[i].life -= dt) <= 0) this.barrierHits.splice(i, 1);
+    }
+    for (let i = this.fireHits.length - 1; i >= 0; i--) {
+      if ((this.fireHits[i].life -= dt) <= 0) this.fireHits.splice(i, 1);
+    }
     if (this.lightning) {
       this.lightning.life -= dt;
       if (this.lightning.life <= 0) this.lightning = null;

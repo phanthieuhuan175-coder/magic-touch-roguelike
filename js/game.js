@@ -60,6 +60,7 @@ class ArcaneTouchGame {
     this.drawStart = 0;
     this.drawSlowTimer = 0;
     this.activePointer = null;
+    this.dragonControl = true;
 
     this.lastTapTime = 0;
     this.lastTapPos = null;
@@ -266,9 +267,13 @@ class ArcaneTouchGame {
     }
   }
 
+  get guidedDragon() {
+    return this.run?.hazards.find(h => h.guided && h.t < 5);
+  }
+
   activateRageMode() {
     const r = this.run;
-    if (!r || r.rage < 100 || r.rageMode.active) return;
+    if (!r || r.rage < 100 || r.rageMode.active || this.guidedDragon) return;
 
     const shuffled = [...RAGE_KANJI].sort(() => Math.random() - 0.5);
     const pickCount = this.hasCard('kanji_insight') ? 4 : 3;
@@ -372,6 +377,14 @@ class ArcaneTouchGame {
       this.sfx.unlock();
       const pos = getPos(e);
       const r = this.run;
+      const dragon = this.guidedDragon;
+      if (dragon) {
+        if (!dragon.target) {
+          this.canvas.setPointerCapture(e.pointerId);
+          dragon.target = { ...pos, pointer: e.pointerId };
+        }
+        return;
+      }
       const rm = r.rageMode;
 
       // 1. Đang trong chế độ Nộ (vẽ đa nét $P)
@@ -424,6 +437,11 @@ class ArcaneTouchGame {
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
+      const target = this.guidedDragon?.target;
+      if (target?.pointer === e.pointerId) {
+        Object.assign(target, getPos(e));
+        return;
+      }
       if (!this.drawing || e.pointerId !== this.activePointer || !this.run) return;
       const p = getPos(e);
       const rm = this.run.rageMode;
@@ -443,7 +461,16 @@ class ArcaneTouchGame {
       if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 4) this.stroke.push(p);
     });
 
+    const releaseDragon = e => {
+      const dragon = this.guidedDragon;
+      if (dragon?.target?.pointer === e.pointerId) dragon.target = null;
+    };
+    this.canvas.addEventListener('lostpointercapture', releaseDragon);
+    window.addEventListener('blur', () => {
+      if (this.guidedDragon) this.guidedDragon.target = null;
+    });
     const endStroke = (e) => {
+      releaseDragon(e);
       if (!this.drawing || e.pointerId !== this.activePointer) return;
       this.drawing = false;
       this.activePointer = null;
@@ -763,6 +790,7 @@ class ArcaneTouchGame {
     const idx = r.enemies.indexOf(en);
     if (idx === -1) return;
     r.enemies.splice(idx, 1);
+    this.vfx.shatterIce(en);
 
     if (en.kind === 'trap_orb') return;
 
@@ -1062,19 +1090,14 @@ class ArcaneTouchGame {
       this.vfx.drawSky(ctx, w, h, this.groundY, r ? r.wave : 1, Boolean(r?.boss), this.time);
     }
 
+    if (r?.timers.blizzard > 0) this.vfx.drawBlizzard(ctx, w, this.groundY, r.timers.blizzard);
+
     if (r?.timers.unicorn > 0) {
       const y = this.groundY * 0.62;
       ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93'].forEach((c, i) => {
         ctx.fillStyle = c; ctx.globalAlpha = 0.55; ctx.fillRect(60, y + i * 2, w - 120, 2);
       });
       ctx.globalAlpha = 1;
-    }
-    if (r?.timers.barrier > 0) {
-      const y = this.groundY * 0.78;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(60, y); ctx.lineTo(w - 60, y); ctx.stroke();
-      ctx.restore();
     }
 
     if (r?.timers.bossGravity > 0) {
@@ -1089,16 +1112,9 @@ class ArcaneTouchGame {
     this.drawFortressAndWizard(ctx);
 
     if (r) {
-      if (r.fireWall > 0) {
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        for (let x = 66; x < w - 66; x += 14) {
-          const fh = 12 + Math.sin(this.time * 12 + x) * 5;
-          ctx.fillStyle = '#ff6b4a'; ctx.fillRect(x, this.groundY - fh, 10, fh);
-          ctx.fillStyle = '#fde047'; ctx.fillRect(x + 2, this.groundY - fh * 0.55, 6, fh * 0.55);
-        }
-        ctx.restore();
+      if (r.timers.barrier > 0) {
+        this.vfx.drawBarrier(ctx, w, this.groundY * 0.78, r.timers.barrier);
       }
-
       drawHazardsUnder(this, ctx);
       drawUltimatesUnder(this, ctx);
 
@@ -1115,6 +1131,7 @@ class ArcaneTouchGame {
       drawUltimatesOver(this, ctx);
 
       this.drawRageBar(ctx);
+      if (r.fireWall > 0) this.vfx.drawFireCharges(ctx, 120, this.groundY - 16, r.fireWall);
     }
 
     this.vfx.drawEffects(ctx, w, h);
@@ -1156,7 +1173,7 @@ class ArcaneTouchGame {
     if (!r || this.state !== 'PLAYING') { this.rageBtnRect = null; return; }
     const bx = 62, bw = this.w - 124, by = this.groundY - 2, bh = 11;
     const pct = Math.max(0, Math.min(1, r.rage / 100));
-    const isFull = r.rage >= 100 && !r.rageMode.active;
+    const isFull = r.rage >= 100 && !r.rageMode.active && !this.guidedDragon;
 
     ctx.save();
     ctx.fillStyle = 'rgba(10, 14, 26, 0.88)';
@@ -1560,6 +1577,7 @@ drawFortressAndWizard(ctx) {
     // 4. Hai chậu lửa nhỏ & Pháp sư
     this.drawBrazier(ctx, 84, gy - 6, false);
     this.drawBrazier(ctx, w - 84, gy - 6, false);
+    if (this.run) this.vfx.drawFireWall(ctx, w, gy, this.time, this.run.fireWall);
 
     const wizObj = WIZARDS.find((z) => z.id === (this.run?.wizardId || this.meta.selectedWizard)) || WIZARDS[0];
     const casting = this.drawing || this.castAnim > 0 || Boolean(this.run?.rageMode.active);

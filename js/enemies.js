@@ -277,7 +277,10 @@ export function updateEnemies(game, dt) {
     }
 
     if (en.chilled > 0) en.chilled = Math.max(0, en.chilled - dt);
-    if (en.frozen > 0) en.frozen = Math.max(0, en.frozen - dt);
+    if (en.frozen > 0) {
+      en.frozen = Math.max(0, en.frozen - dt);
+      if (!en.frozen) game.vfx.shatterIce(en);
+    }
     if (en.rooted > 0) en.rooted = Math.max(0, en.rooted - dt);
     if (en.petrified > 0) en.petrified = Math.max(0, en.petrified - dt);
 
@@ -352,6 +355,7 @@ export function updateEnemies(game, dt) {
 
     if (r.timers.barrier > 0 && (en.kind === 'knight' || en.kind === 'elite') && en.y >= game.groundY * 0.78) {
       en.y -= 95;
+      game.vfx.barrierHit(en.x);
       game.vfx.burst(en.x, game.groundY * 0.78, '#60a5fa', 10, 120);
       const bi = en.balloons.findIndex((b) => b.type !== 'trap');
       if (bi !== -1) game.damageBalloon(en, bi, 1, 'spell');
@@ -375,9 +379,9 @@ export function updateEnemies(game, dt) {
 
       if (r.fireWall > 0) {
         r.fireWall--;
+        game.vfx.fireWallHit(en.x, game.groundY);
         game.sfx.explode();
         game.vfx.burst(en.x, game.groundY, '#ff6b4a', 18, 150);
-        game.vfx.floatText(en.x, game.groundY - 24, '🔥 TƯỜNG LỬA CHẶN!', '#ff924c', 13);
       } else if (game.settings.cheats.godMode) {
         game.vfx.burst(en.x, game.groundY, '#fde047', 12, 120);
         game.vfx.floatText(en.x, game.groundY - 22, 'GOD MODE', '#fde047', 11);
@@ -539,6 +543,8 @@ export function drawEnemy(game, ctx, en) {
     ctx.lineWidth = 1.6;
     ctx.fillRect(en.x - entH * 0.38, en.y - entH * 0.42, entH * 0.76, entH * 0.84);
     ctx.strokeRect(en.x - entH * 0.38, en.y - entH * 0.42, entH * 0.76, entH * 0.84);
+  } else if (en.frozen > 0 && game.vfx.iceShells.has(en)) {
+    game.vfx.drawIceShell(ctx, en, entH);
   } else if (en.frozen > 0 || en.chilled > 0) {
     ctx.fillStyle = en.frozen > 0 ? 'rgba(128, 229, 255, 0.45)' : 'rgba(128, 229, 255, 0.22)';
     ctx.fillRect(en.x - entH * 0.4, en.y - entH * 0.4, entH * 0.8, entH * 0.8);

@@ -143,7 +143,7 @@ export const TRAP_SYMBOL = {
 export const SPELLS = [
   // CÔNG PHÁ (5)
   { id: 'lightning', name: 'Lightning', sym: '⚡', group: 'Công phá', mana: 60, cd: 10, color: '#ffe066', desc: 'Giật sét quét sạch địch, mở rương & bình thuốc.' },
-  { id: 'dragon', name: 'Dragon', sym: 'W', group: 'Công phá', mana: 55, cd: 9, color: '#ff7043', desc: 'Rồng lửa khổng lồ uốn lượn 3 vòng thiêu rụi địch & Boss.' },
+  { id: 'dragon', name: 'Dragon', sym: 'W', group: 'Công phá', mana: 55, cd: 9, color: '#ff7043', desc: 'Lướt tay dẫn rồng trong 5 giây, nhấc tay để rồng tự săn. Có thể chọn bay 3 lượt trong Cài đặt.' },
   { id: 'nuke', name: 'Balloon Nuke', sym: 'N', group: 'Công phá', mana: 65, cd: 11, color: '#ff5252', desc: 'Nổ sạch bóng hiện tại + bắn cầu lửa lên trời.' },
   { id: 'gunhat', name: 'Gun Hat', sym: '△', group: 'Công phá', mana: 45, cd: 9, color: '#ab87ff', desc: 'Mũ pháp sư tự bắn đạn phép liên tục trong 6 giây.' },
   { id: 'meteor', name: 'Meteor', sym: '★', group: 'Công phá', mana: 65, cd: 12, color: '#ff924c', desc: 'Gọi 9 thiên thạch nổ lan Hệ Hỏa & sát thương Boss.' },
