@@ -1,0 +1,226 @@
+[
+  {
+    "id": "droneLeft",
+    "parent": "root",
+    "x": 261,
+    "y": 198,
+    "pivotX": 131,
+    "pivotY": 148,
+    "rect": [
+      815,
+      1249,
+      239,
+      310
+    ]
+  },
+  {
+    "id": "droneRight",
+    "parent": "root",
+    "x": 1037,
+    "y": 198,
+    "pivotX": 110,
+    "pivotY": 138,
+    "rect": [
+      1056,
+      1249,
+      223,
+      300
+    ]
+  },
+  {
+    "id": "eye",
+    "parent": "hood",
+    "x": 641,
+    "y": 198,
+    "pivotX": 36,
+    "pivotY": 33,
+    "rect": [
+      2093,
+      1249,
+      70,
+      66
+    ]
+  },
+  {
+    "id": "core",
+    "parent": "body",
+    "x": 646,
+    "y": 379,
+    "pivotX": 68,
+    "pivotY": 64,
+    "rect": [
+      1619,
+      1249,
+      136,
+      129
+    ]
+  },
+  {
+    "id": "support",
+    "parent": "rifle",
+    "x": 486,
+    "y": 688,
+    "pivotX": 51,
+    "pivotY": 40,
+    "rect": [
+      1976,
+      1249,
+      115,
+      94
+    ]
+  },
+  {
+    "id": "trigger",
+    "parent": "rifle",
+    "x": 773,
+    "y": 544,
+    "pivotX": 49,
+    "pivotY": 51,
+    "rect": [
+      1875,
+      1249,
+      99,
+      101
+    ]
+  },
+  {
+    "id": "rifle",
+    "parent": "body",
+    "x": 832,
+    "y": 455,
+    "pivotX": 805,
+    "pivotY": 147,
+    "rect": [
+      2111,
+      1,
+      943,
+      628
+    ]
+  },
+  {
+    "id": "forearm",
+    "parent": "body",
+    "x": 842,
+    "y": 517,
+    "pivotX": 44,
+    "pivotY": 61,
+    "rect": [
+      1757,
+      1249,
+      116,
+      125
+    ]
+  },
+  {
+    "id": "hood",
+    "parent": "body",
+    "x": 627,
+    "y": 291,
+    "pivotX": 162,
+    "pivotY": 262,
+    "rect": [
+      368,
+      1249,
+      445,
+      320
+    ]
+  },
+  {
+    "id": "arm",
+    "parent": "body",
+    "x": 503,
+    "y": 355,
+    "pivotX": 134,
+    "pivotY": 98,
+    "rect": [
+      1281,
+      1249,
+      198,
+      244
+    ]
+  },
+  {
+    "id": "elbow",
+    "parent": "arm",
+    "x": 443,
+    "y": 491,
+    "pivotX": 77,
+    "pivotY": 8,
+    "rect": [
+      1481,
+      1249,
+      136,
+      160
+    ]
+  },
+  {
+    "id": "tabard",
+    "parent": "body",
+    "x": 640,
+    "y": 633,
+    "pivotX": 53,
+    "pivotY": 33,
+    "rect": [
+      264,
+      1249,
+      102,
+      338
+    ]
+  },
+  {
+    "id": "legLeft",
+    "parent": "body",
+    "x": 551,
+    "y": 696,
+    "pivotX": 225,
+    "pivotY": 18,
+    "rect": [
+      1,
+      1249,
+      261,
+      564
+    ]
+  },
+  {
+    "id": "legRight",
+    "parent": "body",
+    "x": 712,
+    "y": 679,
+    "pivotX": 60,
+    "pivotY": 93,
+    "rect": [
+      1953,
+      1,
+      156,
+      644
+    ]
+  },
+  {
+    "id": "cape",
+    "parent": "body",
+    "x": 773,
+    "y": 376,
+    "pivotX": 230,
+    "pivotY": 134,
+    "rect": [
+      1256,
+      1,
+      695,
+      827
+    ]
+  },
+  {
+    "id": "body",
+    "parent": "root",
+    "x": 627,
+    "y": 627,
+    "pivotX": 627,
+    "pivotY": 627,
+    "rect": [
+      1,
+      1,
+      1253,
+      1246
+    ]
+  }
+]

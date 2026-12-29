@@ -1,0 +1,226 @@
+[
+  {
+    "id": "crystal",
+    "parent": "staff",
+    "x": 978,
+    "y": 195,
+    "pivotX": 43,
+    "pivotY": 53,
+    "rect": [
+      1092,
+      1225,
+      83,
+      109
+    ]
+  },
+  {
+    "id": "grip",
+    "parent": "staff",
+    "x": 973,
+    "y": 524,
+    "pivotX": 63,
+    "pivotY": 55,
+    "rect": [
+      1177,
+      1225,
+      124,
+      109
+    ]
+  },
+  {
+    "id": "staff",
+    "parent": "rightArm",
+    "x": 973,
+    "y": 524,
+    "pivotX": 194,
+    "pivotY": 524,
+    "rect": [
+      1,
+      1,
+      375,
+      1222
+    ]
+  },
+  {
+    "id": "palm",
+    "parent": "leftArm",
+    "x": 241,
+    "y": 462,
+    "pivotX": 75,
+    "pivotY": 138,
+    "rect": [
+      480,
+      1225,
+      153,
+      150
+    ]
+  },
+  {
+    "id": "core",
+    "parent": "body",
+    "x": 630,
+    "y": 485,
+    "pivotX": 77,
+    "pivotY": 71,
+    "rect": [
+      762,
+      1225,
+      150,
+      144
+    ]
+  },
+  {
+    "id": "mitre",
+    "parent": "head",
+    "x": 630,
+    "y": 255,
+    "pivotX": 161,
+    "pivotY": 245,
+    "rect": [
+      2633,
+      1,
+      311,
+      319
+    ]
+  },
+  {
+    "id": "head",
+    "parent": "body",
+    "x": 627,
+    "y": 375,
+    "pivotX": 89,
+    "pivotY": 115,
+    "rect": [
+      914,
+      1225,
+      176,
+      125
+    ]
+  },
+  {
+    "id": "leftArm",
+    "parent": "body",
+    "x": 362,
+    "y": 527,
+    "pivotX": 199,
+    "pivotY": 119,
+    "rect": [
+      1,
+      1225,
+      207,
+      218
+    ]
+  },
+  {
+    "id": "rightArm",
+    "parent": "body",
+    "x": 866,
+    "y": 536,
+    "pivotX": 52,
+    "pivotY": 52,
+    "rect": [
+      210,
+      1225,
+      130,
+      170
+    ]
+  },
+  {
+    "id": "bootLeft",
+    "parent": "body",
+    "x": 511,
+    "y": 1104,
+    "pivotX": 81,
+    "pivotY": 14,
+    "rect": [
+      342,
+      1225,
+      136,
+      164
+    ]
+  },
+  {
+    "id": "bootRight",
+    "parent": "body",
+    "x": 747,
+    "y": 1104,
+    "pivotX": 62,
+    "pivotY": 7,
+    "rect": [
+      635,
+      1225,
+      125,
+      147
+    ]
+  },
+  {
+    "id": "tabard",
+    "parent": "body",
+    "x": 629,
+    "y": 637,
+    "pivotX": 70,
+    "pivotY": 19,
+    "rect": [
+      2500,
+      1,
+      131,
+      407
+    ]
+  },
+  {
+    "id": "robeLeft",
+    "parent": "body",
+    "x": 456,
+    "y": 535,
+    "pivotX": 222,
+    "pivotY": 40,
+    "rect": [
+      1845,
+      1,
+      288,
+      659
+    ]
+  },
+  {
+    "id": "robeRight",
+    "parent": "body",
+    "x": 802,
+    "y": 535,
+    "pivotX": 68,
+    "pivotY": 40,
+    "rect": [
+      1628,
+      1,
+      215,
+      666
+    ]
+  },
+  {
+    "id": "lining",
+    "parent": "body",
+    "x": 628,
+    "y": 677,
+    "pivotX": 209,
+    "pivotY": -56,
+    "rect": [
+      2135,
+      1,
+      363,
+      427
+    ]
+  },
+  {
+    "id": "body",
+    "parent": "root",
+    "x": 627,
+    "y": 627,
+    "pivotX": 627,
+    "pivotY": 524,
+    "rect": [
+      378,
+      1,
+      1248,
+      1151
+    ]
+  }
+]
