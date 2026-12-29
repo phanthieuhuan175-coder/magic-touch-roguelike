@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0f19">
+<title>Phòng thử Purifier MK-I · Arcane Touch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 30% 20%,#20293b,#090e18 75%);color:#eef3ff;font:15px system-ui,sans-serif;min-height:100dvh;padding: max(12px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))}
+main{max-width:960px;margin:auto}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{padding:10px 0 22px}
+a{color:#c2cee4;text-decoration:none;font-size:14px}
+strong,.eyebrow{font:700 12px monospace;letter-spacing:2px;color:#f5ce83}
+.layout{display:grid;grid-template-columns:1.5fr 1fr;align-items:center;gap:30px}
+.stage{position:relative;border:1px solid #465163;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at center,#33415a 0%,#192436 45%,#0d1421 78%)}
+canvas{display:block;width:100%;height:clamp(410px,72dvh,640px)}
+.tag{position:absolute;left:15px;top:14px;color:#c6d6ef;font:12px monospace}
+.tag::before{content:'◆';color:#c2f978;margin-right:8px}
+.tools{display:flex;gap:6px;position:absolute;bottom:12px;right:12px}
+h1{font-size:clamp(24px,3vw,34px);margin:6px 0 16px}
+button,select{border:1px solid #424e63;border-radius:8px;background:#182233;color:#e2eafa;font:600 14px system-ui;padding:10px 8px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:#e8c282}
+button[aria-pressed=true]{color:#ffda91;background:#3c3023;border-color:#e9b962}
+button:disabled{opacity:.6}
+.tools button{font-size:12px;padding:6px 10px}
+#clips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#clips button{text-align:left}
+#clips span{font:12px monospace;color:#94a9c5;margin:0 9px 0 3px}
+#clips [aria-pressed=true] span{color:#f2c373}
+.row{margin-top:20px;font-size:14px}
+output{color:#b3c4db;font:13px monospace}
+input{width:100%;margin:8px 0 12px;accent-color:#efc575;cursor:ew-resize}
+footer button{flex:1}
+#pause{background:#f5ce83;color:#201a0d}
+#status{position:absolute;top:42%;text-align:center;width:100%;color:#ffdf94}
+@media(max-width:730px){
+main{max-width:480px}
+header{padding:2px 0 12px}
+.layout{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+canvas{height:clamp(215px,42dvh,420px)}
+h1{font-size:20px;margin:0 0 10px}
+.eyebrow{display:none}
+#clips{gap:6px}
+#clips button{font-size:13px;padding:8px 4px}
+.row{margin-top:10px}
+input{margin:6px 0}
+footer button,select{font-size:13px;padding:8px}
+}
+.modes,#systems,#commands{display:flex;gap:6px;margin-bottom:12px}
+.modes button,#commands button,#systems>div{flex:1}
+#systems>div{text-align:center;background:#121f30;border:1px solid #344258;border-radius:8px;padding:8px 0;font-size:13px}
+#systems b{display:block;font-size:23px;color:#c2f978;line-height:1.4}
+#systems small{display:block;color:#becee3}
+#systems .off{opacity:.56}
+#systems .off b{color:#a9b9d0}
+#systems .cracked b{color:#ffac62}
+#feedback{font-size:14px;line-height:1.4;color:#f5ce83;min-height:2.8em;margin:6px 0}
+#instructions{font-size:13px;color:#c4d1e4;margin:8px 0}
+#commands button{font-size:13px}
+#commands button:disabled{opacity:.4}
+#reset{color:#ffda91}
+.drawing{touch-action:none;cursor:crosshair}
+button:disabled{cursor:default}
+@media(max-width:730px){
+  body:has(.drawing) canvas{height:clamp(212px,39dvh,420px)}
+  .modes button,#commands button{padding:8px 3px}
+  .modes,#systems,#commands{margin-bottom:7px}
+  #systems>div{padding:4px 0}
+}
+#combatHud{font-size:13px}
+#meters{display:flex;justify-content:space-between;font-weight:700;color:#ffcf94}
+#warning{margin:6px 0;padding:7px 8px;border-radius:5px;background:#222f42;color:#e3edff;text-align:center;font-weight:700}
+#warning[data-phase=aim],#warning[data-phase=dash]{background:#612337;color:#fff2e9}
+#warning[data-phase=shield]{background:#244732;color:#c9ff87}
+#warning[data-phase=perfect]{background:#ffcd62;color:#301c06}
+#fightButtons{display:flex;gap:6px}
+#fightButtons[hidden]{display:none}
+#difficulty{padding:3px 5px;font-size:12px;color:#ffda91}
+#meters{align-items:center;gap:3px}
+#warning[data-phase=bash]{background:#782e18;color:#ffdd98}
+#fightButtons button{flex:1;padding:9px 2px}
+#begin{background:#efcb83;color:#211701}
+#rage:not(:disabled){color:#ffb36c;border-color:#ff9c4a}
+body.duel #commands,body.duel .tools,body.duel .tag,body.duel #instructions{display:none}
+body.duel #feedback{min-height:2.6em;margin:4px 0}
+body.duel #systems{margin-bottom:0}
+.tag{pointer-events:none}
+@media(max-width:730px){
+  body.duel canvas.drawing{height:clamp(190px,calc(100dvh - 377px),390px)}
+  body.duel h1{font-size:18px;margin-bottom:6px}
+  .modes button{font-size:12px}
+}
+</style>
+<main>
+  <header><a href="./index.html">‹ Về trò chơi</a><strong>ARCANE TOUCH</strong></header>
+  <div class="layout">
+    <div class="stage">
+      <canvas aria-label="Kỵ Sĩ Thanh Trừng đang trình diễn hoạt ảnh"></canvas>
+      <div class="tag">PURIFIER MK-I</div>
+      <p id="status" role="status">Đang tải bộ giáp…</p>
+      <div class="tools">
+        <button id="size" aria-pressed="false">82 px</button>
+        <button id="joints" aria-pressed="false">Khớp</button>
+      </div>
+    </div>
+    <section>
+      <div class="eyebrow">PHÒNG THỬ HOẠT ẢNH</div>
+      <h1>Kỵ Sĩ Thanh Trừng</h1>
+      <div class="modes">
+        <button id="fightMode" aria-pressed="false">Chiến đấu</button>
+        <button id="coreMode" aria-pressed="true">Thử phá lõi</button>
+        <button id="animationMode" aria-pressed="false">Hoạt ảnh</button>
+      </div>
+      <div id="training">
+        <div id="combatHud" hidden>
+          <div id="meters"><span id="health"></span><span id="clock"></span><span id="energy"></span>
+            <select id="difficulty" aria-label="Độ khó">
+              <option value="easy">Dễ</option><option value="normal" selected>Thường</option><option value="hard">Khó</option>
+            </select>
+          </div>
+          <div id="warning"></div>
+        </div>
+        <p id="instructions">Vẽ một nét bất kỳ đâu trên sân. Phá hai vai để mở lõi ngực.</p>
+        <div id="systems"></div>
+        <p id="feedback" role="status"></p>
+        <div id="fightButtons" hidden>
+          <button id="begin">Bắt đầu</button>
+          <button id="rage" disabled>Bùng Nộ</button>
+          <button id="restart">Đấu lại</button>
+        </div>
+        <div id="commands">
+          <button id="shoot">Thử bắn</button>
+          <button id="shield">Thử khiên</button>
+          <button id="reset">Đặt lại</button>
+        </div>
+      </div>
+      <div id="animation" hidden>
+      <div id="clips"></div>
+      <div class="row"><b id="current"></b><output id="timer"></output></div>
+      <input type="range" min="0" max="4000" value="0" aria-label="Thời điểm hoạt ảnh">
+      <footer>
+        <button id="pause">Dừng</button>
+        <button id="replay">Xem lại</button>
+        <select aria-label="Tốc độ"><option value=".25">0,25×</option><option value=".5">0,5×</option><option selected value="1">1×</option><option value="1.5">1,5×</option></select>
+      </footer>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="module" src="./js/purifier_lab.js"></script>
+</html>
