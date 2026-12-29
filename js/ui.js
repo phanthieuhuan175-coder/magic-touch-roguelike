@@ -719,10 +719,11 @@ export class UIController {
       if (!sp) return;
       const cost = getSpellManaCost(g, sp);
       const cd = noCd ? 0 : (r.cooldowns[sp.id] || 0);
-      const ready = freeAll || (!locked && r.mana >= cost && cd <= 0);
+      const disabled=locked||(!freeAll&&r.trinity?.locked(sp.id));
+      const ready = freeAll || (!disabled && r.mana >= cost && cd <= 0);
       el.classList.toggle('free', freeAll);
       el.classList.toggle('ready', !freeAll && ready);
-      el.querySelector('.sp-cost').textContent = freeAll ? 'FREE' : (locked ? '🔒' : (cd > 0 ? `${cd.toFixed(1)}s` : `${cost}M`));
+      el.querySelector('.sp-cost').textContent = freeAll ? 'FREE' : (disabled ? '🔒' : (cd > 0 ? `${cd.toFixed(1)}s` : `${cost}M`));
     });
   }
 }

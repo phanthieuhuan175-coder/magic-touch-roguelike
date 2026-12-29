@@ -64,7 +64,9 @@ export function triggerUltimate(game, id1, id2) {
   // Area ultimates interrupt the knight on cast. Aimed and delayed attacks
   // resolve below on their own impact frames.
   if (['malevolent_shrine', 'volcano_eruption', 'deep_forest', 'senbonzakura'].includes(combo.id)) {
+    r.trinity?.magic(game, 2, true);
     r.purifier?.magic(game, 2, true);
+    r.verdict?.magic(game, 2, true);
   }
   switch (combo.id) {
     // 1. 火 + 木: Sân Khấu Tử Thần (Jhin - 4 phát vuốt ngắm bắn xuyên 4 bóng)
@@ -263,6 +265,11 @@ function stageAim(game, start, end) {
     }
     p1 = { x: game.w / 2, y: game.groundY - 46 };
     p2 = lowest ? { x: lowest.x, y: lowest.y - 24 } : { x: game.w / 2, y: game.h * 0.35 };
+    if(r.trinity?.active && (!lowest||r.trinity.y>lowest.y)){lowest=r.trinity;p2={x:lowest.x,y:lowest.y};}
+    if(r.verdict?.active && (!lowest || r.verdict.y>lowest.y)){
+      p2={x:r.verdict.x,y:r.verdict.y};
+      lowest=r.verdict;
+    }
     if (r.purifier?.active && (!lowest || r.purifier.y > lowest.y)) {
       p2 = { x: r.purifier.x, y: r.purifier.y };
     }
@@ -330,6 +337,13 @@ export function handleJhinPointerUp(game, pos) {
     }
   }
 
+  if(r.trinity?.active && distToSegment(r.trinity,ray.a,ray.b)<=42){
+    impactPos={x:r.trinity.x,y:r.trinity.y};r.trinity.magic(game,isFourth?2:1,true);
+  }
+  if(r.verdict?.active && distToSegment(r.verdict,ray.a,ray.b)<=42){
+    impactPos={x:r.verdict.x,y:r.verdict.y};
+    r.verdict.magic(game,isFourth?2:1,true);
+  }
   if (r.purifier?.active && distToSegment(r.purifier, ray.a, ray.b) <= 42) {
     impactPos = { x: r.purifier.x, y: r.purifier.y };
     r.purifier.magic(game, isFourth ? 2 : 1, true);
@@ -429,7 +443,9 @@ export function updateUltimates(game, dt) {
           game.vfx.burst(u.x, game.groundY - 16, '#fb923c', 38, 235);
           game.explodeRadius(u.x, game.groundY - 24, 175, 'ultimate');
           game.pushAllEnemiesUp(230, '#fde047');
+          r.trinity?.magic(game, 2, true);
           r.purifier?.magic(game, 2, true);
+          r.verdict?.magic(game, 2, true);
           if (r.boss) damageBoss(game, 1);
           // Switch to a visual-only afterglow so the impact cannot trigger twice.
           u.type = 'ult_solar_wave';
@@ -677,6 +693,11 @@ export function updateUltimates(game, dt) {
               if (bi !== -1) game.damageBalloon(en, bi, 1, 'ultimate');
             }
           }
+          if(r.trinity?.active&&!u.trinityPunched){u.trinityPunched=true;r.trinity.magic(game,2,true);}
+          if(r.verdict?.active && !u.verdictPunched){
+            u.verdictPunched=true;
+            r.verdict.magic(game,2,true);
+          }
           if (r.purifier?.active && !u.bossPunched) {
             u.bossPunched = true;
             r.purifier.magic(game, 2, true);
@@ -695,7 +716,9 @@ export function updateUltimates(game, dt) {
         if (u.fireTimer <= 0 && u.volley < 2) {
           u.fireTimer = 0.52;
           u.volley++;
+          r.trinity?.magic(game, 1, true);
           r.purifier?.magic(game, 1, true);
+          r.verdict?.magic(game, 1, true);
           game.sfx.sniper(u.volley === 2);
           game.vfx.addShake(8);
           for (const g of u.gates) {
@@ -750,7 +773,9 @@ export function updateUltimates(game, dt) {
               game.dropEnemy(en, true);
             }
           }
+          r.trinity?.magic(game, 2, true);
           r.purifier?.magic(game, 2, true);
+          r.verdict?.magic(game, 2, true);
           if (r.boss) damageBoss(game, 2);
         }
         break;
@@ -779,7 +804,9 @@ export function updateUltimates(game, dt) {
           for (const en of r.enemies) {
             en.petrified = Math.max(en.petrified || 0, 5.0);
           }
+          r.trinity?.magic(game, 2, true);
           r.purifier?.magic(game, 2, true);
+          r.verdict?.magic(game, 2, true);
           if (r.boss) {
             r.boss.petrified = 4.0;
             damageBoss(game, 2);
@@ -1359,7 +1386,7 @@ function drawStageSight(game, ctx, stage) {
     }
   }
   const bossHit = boss && distToSegment(boss, ray.a, ray.b) <= 58;
-  const knight = game.run.purifier;
+  const knight = game.run.trinity?.active ? game.run.trinity : game.run.verdict?.active && distToSegment(game.run.verdict,ray.a,ray.b)<=42 ? game.run.verdict : game.run.purifier;
   const knightHit = knight?.active && distToSegment(knight, ray.a, ray.b) <= 42;
   const center = bossHit ? boss : knightHit ? knight : pierced[0]?.bp;
   if (center) {
@@ -1406,3 +1433,5 @@ function drawStageLotus(ctx, u) {
   ctx.beginPath(); ctx.arc(0, 0, 16 * size, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
+
+

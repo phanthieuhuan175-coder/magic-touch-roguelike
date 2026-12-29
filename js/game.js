@@ -18,6 +18,11 @@ import {
 } from './ultimates.js';
 import { UIController } from './ui.js';
 import { loadPurifier } from './purifier.js';
+import {loadBishop} from './bishop_rig.js';
+import {BishopWave,formationFor,drawBishopWave} from './bishop_wave.js';
+import { loadVerdict } from './verdict_rig.js';
+import { drawSquad } from './inquisitor_squad.js';
+import { spawnVerdict, drawWaveVerdict } from './verdict_wave.js';
 import { spawnPurifier, drawWavePurifier } from './purifier_wave.js';
 import { coreSpecs, readCoreStroke } from './purifier_cores.js';
 
@@ -37,6 +42,10 @@ class ArcaneTouchGame {
     this.kanjiRecognizer = new KanjiRecognizer();
     this.sprites = new SpriteBank();
     this.animation = new CharacterAnimation(this.sprites);
+    this.reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    loadBishop().then(rig=>{this.bishopRig=rig;}).catch(error=>console.warn('MK-III unavailable',error));
+    loadVerdict().then(rig=>{this.verdictRig=rig;})
+      .catch(error=>console.warn('MK-II unavailable, using normal spawn',error));
     loadPurifier().then(puppet => { this.purifierRig = puppet; })
       .catch(error => console.warn('Purifier unavailable, using normal spawn', error));
     this.sfx = new SoundEngine();
@@ -225,6 +234,11 @@ class ArcaneTouchGame {
     this.animation.reset();
     r.wave = num;
     r.purifier = null;
+    r.verdict = null;
+    r.squad = null;
+    r.trinity=null;
+    r.formation=formationFor(num,r.nextElite);
+    r.rigWait=0;
     r.enemies = []; r.falling = []; r.hazards = []; r.ultimates = []; r.boss = null;
     r.waveSpawned = 0; r.waveClearDelay = 0; r.spawnTimer = 0.6;
     r.timers.bossGravity = 0; r.timers.spellLock = 0;
@@ -241,12 +255,12 @@ class ArcaneTouchGame {
     }
 
     const isBoss = num % 5 === 0;
-    if (isBoss) { r.waveQuota = 999; spawnBoss(this); }
+    if (isBoss) { r.waveQuota = 0; if(!r.formation)spawnBoss(this); }
     else { r.waveQuota = 7 + num * 3 + (r.nextElite ? 5 : 0); }
 
     this.vfx.floatText(
       this.w / 2, this.h * 0.34,
-      isBoss ? `⚠ BOSS WAVE ${num} ⚠` : (r.nextElite ? `★ ELITE WAVE ${num}` : `WAVE ${num}`),
+      r.formation ? 'WAVE '+num+' · '+(r.formation.length===3?'TAM VỊ':'GIÁM MỤC') : isBoss ? `⚠ BOSS WAVE ${num} ⚠` : (r.nextElite ? `★ ELITE WAVE ${num}` : `WAVE ${num}`),
       isBoss ? '#ff7eb6' : '#ffd54f', 19
     );
     // Cổ vật Ấn Cuồng Nộ: Wave Boss đầy 100% Nộ, Wave thường +20% Nộ
@@ -442,6 +456,7 @@ class ArcaneTouchGame {
       this.drawing = true;
       this.drawStart = performance.now();
       this.purifierSequence = r.purifier?.sequence;
+      this.verdictRound = r.verdict?.phase==='aim' ? r.verdict.round : 0;
       this.drawSlowTimer = 0.6;
       this.stroke = [pos];
     });
@@ -522,6 +537,9 @@ class ArcaneTouchGame {
       strokeLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
     }
     if (strokeLen < 16) {
+      if(r.trinity?.tap(pts[0])){
+        this.lastTapPos=null;this.sfx.purifier('break');return;
+      }
       const now = performance.now();
       const p0 = pts[0];
       const nearPrev = this.lastTapPos && Math.hypot(p0.x - this.lastTapPos.x, p0.y - this.lastTapPos.y) < 48;
@@ -542,7 +560,8 @@ class ArcaneTouchGame {
     else r.equippedSpells.forEach((id) => allowed.add(id));
 
     let id = this.recognizer.recognize(pts, allowed)?.id;
-    if (!SPELL_MAP[id] && id !== TRAP_SYMBOL.id && r.purifier?.cores.symbol(coreSpecs[1]) === 'O') {
+    if (!SPELL_MAP[id] && id !== TRAP_SYMBOL.id &&
+        (r.purifier?.cores.symbol(coreSpecs[1]) === 'O' || r.verdict?.target==='O'||r.trinity?.party.some(a=>a.hp&&r.trinity.key(a)==='O'))) {
       id = readCoreStroke(this.recognizer, pts, allowed);
     }
     if (!id) { this.onDrawMiss(); return; }
@@ -550,7 +569,7 @@ class ArcaneTouchGame {
 
     if (SPELL_MAP[id]) {
       const ok = tryCastSpell(this, id);
-      if (!ok && r.timers.spellLock <= 0) {
+      if (!ok && r.timers.spellLock <= 0&&!r.trinity?.locked(id)) {
         this.vfx.floatText(this.w / 2, this.groundY - 52, 'Chưa đủ Mana / Đang CD', '#ff99a3', 12);
       }
       return;
@@ -583,6 +602,8 @@ class ArcaneTouchGame {
     }
 
     let hitSomething = r.purifier?.drawHit(this, id, this.purifierSequence) || false;
+    if(r.verdict?.drawHit(this,id,this.verdictRound))hitSomething=true;
+    if(r.trinity?.hit(id)){hitSomething=true;this.sfx.pop(r.combo+3);}
     if (r.boss && (r.boss.combo[r.boss.comboIdx] === id || r.boss.petrified > 0)) {
       hitSomething = true;
       r.boss.comboIdx++;
@@ -843,6 +864,10 @@ class ArcaneTouchGame {
   }
 
   explodeRadius(cx, cy, radius, source = 'chain') {
+    const team=this.run.trinity;
+    if(source==='spell'&&team?.near(cx,cy,radius))team.magic(this);
+    const v=this.run.verdict;
+    if(source==='spell' && v?.active && Math.hypot(v.x-cx,v.y-cy)<=radius)v.magic(this);
     const p = this.run.purifier;
     if (source === 'spell' && p?.active && Math.hypot(p.x - cx, p.y - cy) <= radius) p.magic(this);
     for (const en of [...this.run.enemies]) {
@@ -872,7 +897,7 @@ class ArcaneTouchGame {
         if (m < bestMetric) { bestMetric = m; best = { en, bIdx }; }
       }
       if (!best) {
-        const p = this.run.purifier;
+        const p = this.run.trinity||(this.run.verdict?.drones.size ? this.run.verdict : this.run.purifier);
         if (gunHat && p?.active && p.magicDelay <= 0) {
           this.vfx.fireGunHat(lx, ly, p.x, p.y, color);
           p.magic(this);
@@ -995,11 +1020,24 @@ class ArcaneTouchGame {
       }
     }
 
-    if (!r.boss && r.waveSpawned < r.waveQuota) {
+    if(r.formation){
+      r.rigWait+=rawDt;
+      if(this.bishopRig&&this.purifierRig&&this.verdictRig){
+        r.trinity=new BishopWave(this,r.formation);
+        this.sfx.purifier('portal');
+        if(r.wave===20)for(let i=0;i<2;i++)spawnEnemy(this,'knight');
+        else if(r.wave%5)r.waveSpawned+=r.formation.length;
+        r.formation=null;
+      }else if(r.rigWait>=5){
+        r.formation=null;
+        if(r.wave%5===0)spawnBoss(this);
+      }
+    }
+    if (!r.formation&&!r.trinity&&!r.boss && r.waveSpawned < r.waveQuota) {
       r.spawnTimer -= dt;
       if (r.spawnTimer <= 0) {
-        const knightSpawned = spawnPurifier(this);
-        if (!knightSpawned) spawnEnemy(this);
+        const knightSpawned = !formationFor(r.wave,r.nextElite)&&spawnPurifier(this);
+        if (!knightSpawned && !spawnVerdict(this)) spawnEnemy(this);
         r.waveSpawned++;
         r.spawnTimer = Math.max(0.55, 1.85 - r.wave * 0.09) * (0.75 + Math.random() * 0.5);
         if (knightSpawned && r.wave === 4) r.spawnTimer += .8;
@@ -1011,7 +1049,15 @@ class ArcaneTouchGame {
     if (this.state !== 'PLAYING') return;
     updateHazards(this, dt);
     updateUltimates(this, rawDt);
+    if(this.state==='PLAYING'&&r.trinity?.step(this,dt)){
+      r.trinity=null;
+      if(r.wave%5===0){
+        spawnBoss(this);
+        this.vfx.floatText(180,this.h*.34,'⚠ BOSS WAVE '+r.wave,'#ff7eb6',19);
+      }
+    }
     r.purifier?.step(this, dt);
+    if(this.state==='PLAYING')r.verdict?.step(this,dt);
     if (this.state !== 'PLAYING') return;
 
     const emberLv = this.cardCount('ember_fall');
@@ -1033,7 +1079,7 @@ class ArcaneTouchGame {
       }
     }
 
-    if (!r.boss && !r.purifier && r.waveSpawned >= r.waveQuota && r.enemies.length === 0 && r.falling.length === 0) {
+    if (!r.formation&&!r.trinity&&!r.boss && !r.purifier && !r.verdict && r.waveSpawned >= r.waveQuota && r.enemies.length === 0 && r.falling.length === 0) {
       r.waveClearDelay += rawDt;
       if (r.waveClearDelay >= 0.65) this.onWaveCleared();
     }
@@ -1041,9 +1087,9 @@ class ArcaneTouchGame {
     this.ui.updateHUD();
   }
 
-  damageCastle() {
+  damageCastle(amount=1) {
     const r = this.run;
-    r.hp--; r.combo = 0; r.streak = 0;
+    r.hp=Math.max(0,r.hp-amount); r.combo = 0; r.streak = 0;
     this.sfx.hurt(); this.vibrate([80, 40, 120]);
     this.vfx.addShake(14); this.vfx.addFlash('#ff4d6d', 0.45);
     this.pushAllEnemiesUp(75, '#ff4d6d');
@@ -1175,6 +1221,9 @@ class ArcaneTouchGame {
       }
 
       if (r.boss) drawBoss(this, ctx, r.boss);
+      if (r.trinity) drawBishopWave(this,ctx,r.trinity);
+      if (r.squad) drawSquad(this,ctx);
+      if (r.verdict) drawWaveVerdict(this, ctx, r.verdict);
       if (r.purifier) drawWavePurifier(this, ctx, r.purifier);
       drawHazardsOver(this, ctx);
       drawUltimatesOver(this, ctx);

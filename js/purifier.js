@@ -54,7 +54,7 @@ function ramp(x) {
 }
 
 // Absolute time makes replay and scrubbing independent of frame rate.
-export function drawPurifier(ctx, puppet, action, time, x, y, height, joints = false, cores = null, duel = false) {
+export function drawPurifier(ctx, puppet, action, time, x, y, height, joints = false, cores = null, duel = false, brace = 0) {
   if (cores && !cores.defeated && !cores.canUse(action)) action = 'idle';
   const { pose, order } = puppet;
   const get = id => pose.get(id);
@@ -104,6 +104,11 @@ export function drawPurifier(ctx, puppet, action, time, x, y, height, joints = f
   get('armRight').angle = block * 0.49 + hit * 0.17;
   get('armRight').y = -24 * block;
   get('shield').angle = -0.49 * block;
+  if(brace){
+    get('armLeft').y+=45*brace;
+    get('pistol').angle-=.5*brace;
+    root.y+=19*brace;
+  }
   if (cores?.hp.coreLeft === 0) {
     get('pistol').angle -= 0.36;
     get('armLeft').angle = -0.08;

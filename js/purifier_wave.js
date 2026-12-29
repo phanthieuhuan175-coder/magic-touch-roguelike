@@ -1,4 +1,5 @@
 import { PurifierFight } from './purifier_combat.js';
+import { onSquadKill } from './inquisitor_squad.js';
 import { coreSpecs } from './purifier_cores.js';
 import { drawPurifier } from './purifier.js';
 import { drawBalloonSymbol } from './sprites.js';
@@ -7,8 +8,10 @@ import { drawGate, drawDamage, drawCollapse } from './purifier_fx.js';
 // One slot in the normal spawn budget. Boss reinforcements never use this path.
 export function spawnPurifier(game) {
   const r = game.run;
+  if(game.verdictRig && r.wave%5===2 && (r.wave<17 || r.wave%10!==7))return false;
   if (!game.purifierRig || r.purifier || r.boss || r.wave < 4 || r.wave % 5 === 0 ||
-      (!r.nextElite && r.wave % 5 !== 4) || r.waveSpawned !== Math.floor(r.waveQuota / 2)) return false;
+      (!r.nextElite && r.wave % 5 !== 4 && !(r.wave>=17 && r.wave%10===7)) ||
+      r.waveSpawned !== Math.floor(r.waveQuota / 2)) return false;
   const level = r.wave < 9 ? 'easy' : r.wave < 14 ? 'normal' : 'hard';
   r.purifier = new WavePurifier(game, level);
   game.sfx.purifier('portal');
@@ -19,6 +22,13 @@ export function spawnPurifier(game) {
 // Keep the knight out of the balloon array: effects which delete or transform
 // entire balloon clusters must never bypass the three protected cores.
 class WavePurifier extends PurifierFight {
+  enter(phase,duration){
+    if(this.enraged){
+      if(phase==='idle'||phase==='recover')duration*=.75;
+      if(['aim','bash','dash'].includes(phase))duration*=.9;
+    }
+    super.enter(phase,duration);
+  }
   constructor(game, level) {
     super(level, game.hasCard('dark_pact') ? ['V', 'h'] : undefined);
     this.left = Infinity; // Only the lab has a time limit.
@@ -33,7 +43,8 @@ class WavePurifier extends PurifierFight {
   }
 
   position(game, dt = 0) {
-    const y = Math.max(124, game.groundY * .36);
+    this.formation=(this.formation||0)+(Number(!!game.run.verdict?.active)-(this.formation||0))*-Math.expm1(-6*dt);
+    const y = Math.max(124, game.groundY * (.36+.30*this.formation));
     // Prefer open space before descending balloons reach the glyphs.
     this.scan -= dt;
     if (this.scan <= 0) {
@@ -139,6 +150,7 @@ class WavePurifier extends PurifierFight {
     const mult = r.timers.unicorn > 0 && this.y < game.groundY * .62 ? 2 : 1;
     r.score += 150 * mult;
     game.addGold(35 * mult, this.x, this.y - 20);
+    onSquadKill(game,'I');
     game.sfx.explode();
     game.sfx.purifier('collapse');
     game.vfx.ring(this.x, this.y, 80, '#ffb74d', .35);
@@ -199,7 +211,7 @@ export function drawWavePurifier(game, ctx, p) {
   }
   const hint = p.freeze > 0 ? 'Đóng băng' : phase === 'aim' ? (p.perfect ? '> PERFECT' : '> Ngắt bắn') :
     phase === 'bash' ? '< Húc khiên' : guard ? (p.combo ? '< Khiên → Pháo' : '< Phá khiên') :
-    phase === 'dash' ? 'Phá động cơ' : p.furious ? 'Cuồng nộ' : '';
+    phase === 'dash' ? 'Phá động cơ' : p.furious || p.enraged ? 'Cuồng nộ' : '';
   if (hint) {
     ctx.font = 'bold 12px system-ui';
     ctx.textAlign = 'center';
@@ -213,3 +225,4 @@ export function drawWavePurifier(game, ctx, p) {
   }
   ctx.restore();
 }
+

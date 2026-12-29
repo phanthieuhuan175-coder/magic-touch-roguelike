@@ -1,5 +1,6 @@
 import { SPELLS, BALANCE } from './config.js';
 import { spawnEnemy, damageBoss } from './enemies.js';
+import { guarding } from './inquisitor_squad.js';
 
 const SPELL_MAP = Object.fromEntries(SPELLS.map((s) => [s.id, s]));
 
@@ -22,7 +23,7 @@ export function tryCastSpell(game, id, forceFree = false) {
   const noCd = freeAll || game.settings.cheats.noCooldown;
 
   // Boss Khóa Phép (trừ khi bật Cheat Free Cast)
-  if (!freeAll && r.timers.spellLock > 0) {
+  if (!freeAll && (r.timers.spellLock > 0||r.trinity?.locked(id))) {
     game.vfx.floatText(game.w / 2, game.groundY - 52, '🔒 ĐANG BỊ KHÓA PHÉP!', '#f43f5e', 13);
     game.sfx.trap();
     return false;
@@ -43,6 +44,10 @@ export function tryCastSpell(game, id, forceFree = false) {
     r.mana = Math.min(100, r.mana + ov * 15);
   }
 
+  if(r.trinity&&!forceFree){
+    const uses=r.trinity.spellUses;
+    uses.set(id,(uses.get(id)||0)+1);
+  }
   executeSpell(game, sp, false, id === 'dragon' && game.dragonControl && !forceFree);
 
   // Thẻ Vang Vọng Cổ Ngữ (25% tự kích hoạt lại sau 1.1s)
@@ -82,6 +87,14 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
       break;
 
     case 'lightning':
+      if(r.trinity?.active){
+        game.vfx.strike(r.trinity.x,r.trinity.x,r.trinity.y,true);
+        r.trinity.magic(game);
+      }
+      if(r.verdict?.active){
+        game.vfx.strike(r.verdict.x,r.verdict.x,r.verdict.y,true);
+        r.verdict.magic(game);
+      }
       if (r.purifier?.active) {
         game.vfx.strike(r.purifier.x, r.purifier.x, r.purifier.y, true);
         r.purifier.magic(game);
@@ -137,6 +150,8 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
     }
 
     case 'nuke':
+      r.trinity?.magic(game);
+      r.verdict?.magic(game);
       r.purifier?.magic(game);
       game.sfx.explode();
       game.vfx.addHitStop(0.05);
@@ -186,6 +201,8 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
       break;
 
     case 'blizzard':
+      if(r.trinity)r.trinity.freeze=Math.max(r.trinity.freeze,2*slowMult);
+      if(r.verdict?.active && !guarding(r))r.verdict.freeze=Math.max(r.verdict.freeze,2*slowMult);
       if (r.purifier?.active && !r.purifier.cores.canUse('guard')) {
         r.purifier.freeze = Math.max(r.purifier.freeze, 2 * slowMult);
       }
@@ -204,6 +221,8 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
       break;
 
     case 'tornado':
+      if(r.trinity)r.trinity.freeze=Math.max(r.trinity.freeze,1.2);
+      if(r.verdict?.active && !guarding(r))r.verdict.enter('jam',1.2);
       if (r.purifier?.active && !r.purifier.cores.canUse('guard')) {
         r.purifier.enter('stunned', 1.2);
       }
@@ -240,7 +259,7 @@ function steerDragon(game, hz, dt) {
       if (en.kind !== 'knight' && en.kind !== 'elite') continue;
       if (!goal || en.y > goal.y) goal = en;
     }
-    goal ||= (r.purifier?.active && r.purifier) || r.boss || {
+    goal ||= (r.trinity?.active&&r.trinity)||(r.verdict?.drones.size && r.verdict) || (r.purifier?.active && r.purifier) || r.boss || {
       x: game.w * (0.5 + 0.32 * Math.cos(hz.t * 2.7)),
       y: game.groundY * (0.46 + 0.28 * Math.sin(hz.t * 2.7))
     };
@@ -311,6 +330,15 @@ export function updateHazards(game, dt) {
           game.dropEnemy(en, true);
         }
       }
+      if(hz.bossHitCd<=0&&r.trinity?.active&&checkPts.some(pt=>r.trinity.near(pt.x,pt.y,46))){
+        hz.bossHitCd=.45;
+        r.trinity.magic(game,game.hasCard('dragon_fury')?2:1);
+      }
+      if (r.verdict?.drones.size && hz.bossHitCd <= 0 &&
+          checkPts.some(pt=>Math.hypot(pt.x-r.verdict.x,pt.y-r.verdict.y)<46)){
+        hz.bossHitCd=1.1;
+        r.verdict.magic(game,game.hasCard('dragon_fury')?2:1);
+      }
       if (r.purifier?.active && hz.bossHitCd <= 0 &&
           checkPts.some(pt => Math.hypot(pt.x - r.purifier.x, pt.y - r.purifier.y) < 46)) {
         hz.bossHitCd = 1.1;
@@ -334,7 +362,7 @@ export function updateHazards(game, dt) {
       hz.x += hz.vx * dt;
       hz.y += hz.vy * dt;
       game.vfx.burst(hz.x, hz.y, '#ff924c', 1, 50, 1);
-      if (r.purifier?.active && Math.hypot(r.purifier.x - hz.x, r.purifier.y - hz.y) < 46) {
+      if (r.trinity?.near(hz.x,hz.y,46)||[r.purifier,r.verdict].some(p=>p?.active && Math.hypot(p.x-hz.x,p.y-hz.y)<46)) {
         game.vfx.meteorImpact(hz.x, hz.y);
         game.explodeRadius(hz.x, hz.y, 76, 'spell');
         hz.life = 0;

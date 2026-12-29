@@ -5,6 +5,8 @@ import {
 import { drawGesturePreview } from './gestures.js';
 import { getSpellManaCost, getSpellCooldown } from './spells.js';
 import { loadPurifier, drawPurifier } from './purifier.js';
+import { Verdict } from './verdict.js';
+import { loadVerdict, drawVerdict } from './verdict_rig.js';
 
 const CARD_MAP = Object.fromEntries(CARDS.map((c) => [c.id, c]));
 const KANJI_MAP = Object.fromEntries(RAGE_KANJI.map((k) => [k.id, k]));
@@ -267,6 +269,28 @@ function renderRelicsTab(game, body) {
 
 function renderEnemiesTab(game, body) {
   body.innerHTML = `
+    <div class="codex-sec">Bài Trừ Dị Giáo · MK-II</div>
+    <article class="choice-card" style="border-color:#ce86ff">
+      <div style="display:flex;align-items:center;gap:8px">
+        <canvas id="verdict-portrait" width="132" height="108" aria-label="Xạ Thủ Phán Quyết"></canvas>
+        <div class="codex-spell-info"><div class="choice-top">Xạ Thủ Phán Quyết</div>
+        <div class="choice-desc">Wave 7, 12, 17… Đi cùng MK-I ở wave 17, 27, 37… nếu kỵ sĩ còn sống.</div>
+        <small>+150 điểm · +35 vàng</small></div>
+      </div>
+      <div style="font-size:13px;line-height:1.5">
+        V phá drone xuyên khiên, ∧ xóa ảnh ảo. Phá cả hai rồi vẽ O → Z → O. Giao Kèo Bóng Tối đổi thành | → V → |.
+        Vẽ &gt; khi có laser. Thả trong 0,25 giây cuối để phản đạn.
+      </div>
+      <details><summary>Đội hình đôi · Wave 17, 27, 37…</summary>
+        Khi liên kết chuyển xanh, MK-I chắn phép cho MK-II. Vẽ &lt; để hạ khiên, hoặc đánh trực tiếp bằng nét vẽ và Nộ.
+        Khi MK-I lao tới, MK-II có thể bắn yểm trợ. Hạ một thành viên khiến người còn lại cuồng nộ.
+        Hạ cả hai sau khi liên kết để nhận thêm 200 điểm và 40 vàng cơ bản.
+      </details>
+      <details><summary>Nhận biết đạn</summary>
+        Đỏ xuyên Barrier. Xanh khóa phép 3 giây nếu trúng thành. Tím tách ba, vẽ ngang để chặn. Vàng gây 2 sát thương.
+        Phép công kích phá drone. Nét vẽ và tuyệt kỹ Nộ xuyên giáp ngực.
+      </details>
+    </article>
     <div class="codex-sec">Bài Trừ Dị Giáo · MK-I</div>
     <article class="choice-card" style="border-color:#a4d85a;background:#131e28">
       <div class="codex-spell-row" style="display:flex">
@@ -303,6 +327,10 @@ function renderEnemiesTab(game, body) {
   `;
 
   const portrait = body.querySelector('#purifier-portrait');
+  const sniper=body.querySelector('#verdict-portrait');
+  loadVerdict().then(rig=>{
+    if(sniper.isConnected)drawVerdict(sniper.getContext('2d'),rig,new Verdict(),66,54,false,0,.072);
+  }).catch(()=>{sniper.hidden=true;});
   loadPurifier().then(rig => {
     if (portrait.isConnected) drawPurifier(portrait.getContext('2d'), rig, 'idle', .5, 44, 52, 98);
   }).catch(() => { portrait.hidden = true; });
