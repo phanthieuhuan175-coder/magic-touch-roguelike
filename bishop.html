@@ -1,0 +1,20 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Giám Mục Phong Ấn · Arcane Touch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090d1b;color:#edeaf9;font:14px system-ui}main{max-width:450px;margin:auto;padding:12px}
+header,footer{display:flex;justify-content:space-between;gap:6px;color:#ffdb89}a{color:#b7c8ea;text-decoration:none}
+h1{font-size:22px;margin:9px 0}canvas{width:100%;height:clamp(290px,calc(100dvh - 333px),450px);background:radial-gradient(ellipse at 50% 25%,#443455,#11192f 67%,#0d1121);border-radius:14px;touch-action:none}
+button{flex:1;background:#253353;color:#fff;border:1px solid #526189;border-radius:8px;font-weight:bold;padding:12px 0}button:disabled{opacity:.55}#play{background:#ffd787;color:#332011}#status{text-align:center;padding:9px;color:#ffdd8b}p{font-size:13px;color:#d2cee2;line-height:1.5;margin:9px 0}
+</style><main><header><a href="./index.html">‹ Arcane Touch</a><label><input type="checkbox" id="zoom" disabled>Phóng to</label><label><input type="checkbox" id="joints" disabled>Khớp</label></header>
+<h1>Liên kết Tam Vị</h1><canvas width="720" height="840"></canvas><div id="status">Đang tải đội hình…</div>
+<footer><button id="bolt" disabled>⚡ Sét</button><button id="shield" disabled>🛡 Khiên</button></footer>
+<p>Vẽ từng nét theo cảnh báo để phá liên kết. Chạm ấn hoặc drone viền tím để phá. Phá cả hai drone để chặn Bản Án. Mỗi ấn thêm 2s Di ngôn. Vẽ nét trắng phá giáp, &gt; ngắt nghi thức trong 1,5s cuối, &lt; phá Thánh vực.</p>
+<footer><button id="play" disabled>Bắt đầu</button><button id="replay" disabled>Di ngôn</button><button id="purge" disabled>Đại Thanh Trừng</button><button id="again" disabled>Đấu lại</button></footer></main>
+<script type="module" src="./js/bishop_lab.js"></script></html>
+
+
+
+
+
+
+

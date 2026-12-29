@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xạ Thủ Phán Quyết · Arcane Touch</title>
+<style>
+*{box-sizing:border-box}body{background:#090e1b;color:#e9edff;font:14px system-ui;margin:0}
+main{max-width:460px;margin:auto;padding:14px}header,footer,#stats{display:flex;justify-content:space-between;align-items:center;gap:10px}
+a,header{color:#f3ce88;text-decoration:none;font: bold 12px monospace}h1{font-size:23px;margin:12px 0}
+canvas{display:block;width:100%;height:clamp(220px,calc(100dvh - 365px),510px);touch-action:none;border-radius:14px;background:radial-gradient(ellipse at 50% 38%,#303658,#101627 73%);margin:10px 0}
+#stats{color:#95ebff}#signal{background:#352543;color:#ffdfa4;padding:9px;text-align:center;border-radius:6px;font-weight:bold}
+p{color:#bfc8df;line-height:1.5;margin:10px 0}button{flex:1;padding:12px;border:1px solid #48516c;border-radius:8px;color:white;background:#202b45;font-weight:bold}#start{background:#f6cf85;color:#261822}
+</style>
+<main><header><a href="./purifier.html">‹ Phòng thử MK-I</a><label><input type="checkbox" id="joints"> Hiện khớp</label></header>
+<h1>Xạ Thủ Phán Quyết</h1><div id="stats"></div><canvas width="720" height="800"></canvas>
+<div id="plan" style="text-align:center;color:#99ddff;font-size:13px;margin:6px 0"></div><div id="signal">Đang tải giáp…</div>
+<p>V và ∧ phá drone, rồi O → Z → O phá giáp. Vẽ &gt; khi có laser, thả trong 0,25 giây cuối để phản đạn.</p>
+<footer style="margin-bottom:7px"><select id="ammo" aria-label="Chế độ bắn" disabled style="background:#202b45;color:white;padding:10px;border-radius:8px"><option value="tactical">AI chiến thuật</option><option value="auto">Luân phiên</option><option value="pierce">Xuyên giáp</option><option value="emp">EMP</option><option value="split">Phân tách</option><option value="execute">Hành quyết</option></select><button id="shield" disabled>Dựng khiên</button></footer>
+<footer><button id="start" disabled>Bắt đầu</button><button id="reset" disabled>Đấu lại</button></footer></main>
+<script type="module" src="./js/verdict_lab.js"></script></html>
+
+
+

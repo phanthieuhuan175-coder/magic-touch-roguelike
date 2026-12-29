@@ -66,3 +66,39 @@ Chọn **Thử phá lõi** để luyện riêng. Trong `js/purifier_cores.js`, m
 Mở game qua HTTP và chọn **Phòng thử · Purifier MK-I** ở menu chính. Trang `purifier.html` dùng `js/purifier_lab.js` để điều khiển 8 hoạt ảnh, không tham gia wave chính và không ghi bản lưu. Kéo thanh thời gian để dừng tại một khung. Bật **Khớp** để kiểm tra điểm xoay và **82 px** để xem kích thước dự kiến trong trận.
 
 `js/purifier.js` đọc hai tệp rig và ba atlas trong `assets/enemies/inquisitor/purifier/`. Mỗi lần gọi `await loadPurifier()` trả về một tư thế riêng, dùng chung ảnh đã giải mã. Gọi `drawPurifier(ctx, puppet, action, time, x, y, height, joints)` với thời gian tuyệt đối tính bằng giây trong đoạn từ 0 đến `actions[action][1]`. Điểm bắn sau khi vẽ là `puppet.pose.get('muzzle')` với tọa độ `worldX`, `worldY`. Phần ngắm, đạn, khiên và hư hỏng chỉ mô phỏng hình ảnh. Chưa có AI, sát thương hay sinh quái cho Purifier.
+
+## Giai đoạn 3 · Xạ Thủ Phán Quyết
+Từ purifier.html mở verdict.html. Bản thử riêng dùng lại giáp MK-I, súng và drone vẽ bằng Canvas. Logic trong js/verdict.js, hiển thị trong js/verdict_lab.js. Chưa sinh trong wave. Cache v18.
+
+## 3E · Drone chiến thuật MK-II
+Phòng thử verdict.html, cache v21. V tăng tốc ngắm và cấp đạn xuyên khiên ở lượt lẻ. ∧ tạo ảnh ảo đến trước phát bắn 0,5 giây. Phá drone gây choáng 0,85 giây. Mất cả hai mở O → Z → O và loạt hai phát thường. Phản đạn trong 0,25 giây cuối ưu tiên phá V. Chưa đưa MK-II vào wave chính.
+
+## 3F · Kho đạn MK-II
+Phòng thử verdict.html, cache v22. Luân phiên xuyên giáp, EMP, phân tách, hành quyết. Đổi loại khi tạm dừng đặt lại trận. Mất V chuyển đạn xuyên giáp thành EMP. Mất cả hai drone chuyển sang phân tách rồi EMP. Khiên hồi 6 giây, EMP khóa 3 giây nếu không có khiên. Phân tách gây tổng 1 sát thương, có thể ngắt bằng nét ngang. Hành quyết ngắm 3 giây, gây 2 sát thương khi không có khiên.
+
+## 3H · Xạ Thủ Phán Quyết trong trận
+js/verdict_wave.js dùng Verdict và bộ khớp MK-II. Wave 7, 12, 17… thay một lượt sinh. Wave 17, 27, 37… MK-I xuất hiện ở 50%, MK-II ở 57%. Khi MK-I đang báo đòn có hạn gần trùng, MK-II lùi thời điểm khai hỏa ngay từ lúc bật laser. AI đọc Mana, HP, Barrier và khóa phép trong ván. Barrier chặn mọi đạn trừ xuyên giáp. Phép công kích phá drone, tuyệt kỹ Nộ và nét vẽ phá giáp. Giao Kèo Bóng Tối đổi O Z O thành dọc V dọc. Thưởng cơ bản 35 vàng, 150 điểm. Không lưu trạng thái giữa wave. Cache v24.
+
+## 3I · Đội hình Bài Trừ Dị Giáo
+js/inquisitor_squad.js tạo liên kết khi MK-II xuất hiện cùng MK-I còn sống ở wave 17, 27, 37… Khiên xanh chặn phép thường và khống chế lên MK-II. Nét vẽ và Nộ vẫn xuyên. MK-II rút ngắn nạp đạn khi MK-I xung kích, không bỏ qua choáng. Cuồng nộ giảm 25% khoảng nghỉ và 10% thời gian báo đòn kế tiếp với sàn ngắm 1,15s cho MK-II. Cộng 40 vàng cơ bản và 200 điểm một lần khi cả hai bị hạ sau liên kết. Cache v25.
+
+## Giai đoạn 4 · Giám Mục Phong Ấn MK-III
+bishop.html truy cập từ purifier.html. Phòng thử riêng dùng hình mẫu và cơ chế giáp rút gọn của MK-I, MK-II. js/bishop.js quản lý phong ấn, nhiễu, Thánh vực, sửa giáp và Di ngôn. js/bishop_lab.js vẽ hào quang và nhận nét. Chưa đưa vào wave chính. Cache v26.
+
+## 4B · Bộ khớp MK-III
+js/bishop_parts.js chứa vùng tách từ bishop_mk3.png. Atlas và tọa độ 16 lớp trong assets/enemies/inquisitor/bishop/parts/. js/bishop_rig.js dùng hệ khớp chung với 3 vòng hào quang Canvas. Phóng to tạm dừng trận, bỏ chọn và bấm Tiếp tục để chơi. Cache v27.
+
+### MK-III 4C — Hoạt ảnh nghi thức
+Trong bishop.html, BishopTrial.effect đánh dấu thời điểm và mục tiêu để bishop_fx.js điều khiển bộ khớp cùng hiệu ứng ban phước, phong ấn, nhiễu, Thánh vực, sửa giáp, gián đoạn và Di ngôn. Di ngôn truyền tới đồng đội còn sống. Nút Di ngôn tạm dừng trận và minh họa với hai đồng đội. Chưa đưa MK-III vào các đợt địch chính.
+
+### MK-III 4D — Thánh Ấn công nghệ
+Bản thử bishop.html. Chạm vệ tinh để phá vĩnh viễn trong trận. Mỗi ấn nạp 1/18 thanh mỗi giây. Đầy thanh tăng thời lượng nghi thức tiếp theo thêm 1s hoặc sửa thêm 1 giáp. Phá hết xóa năng lượng và tắt Di ngôn. Nếu còn ấn và đồng đội sống, hồi 1 giáp cho một mục tiêu bị thương và tăng tốc đánh 50% trong 2s mỗi ấn. Xem trước mô phỏng hai đồng đội với số ấn hiện tại.
+
+### MK-III 4E — AI chiến thuật trong bishop.html
+BishopTrial chọn nghi thức theo đội hình, giáp và thời điểm đánh thường của MK-I/II trong bản thử. Chốt nghi thức và mục tiêu khóa khi còn 1,5s. Đếm phép dùng thành công trong trận. Ưu tiên cứu đồng đội còn 1 giáp, che đòn sắp tới trong 1,9s sau khi niệm. Mỗi ấn vỡ tăng tốc và mở rộng quỹ đạo. Còn 1 ấn giảm chu kỳ kế tiếp từ 3,8s còn 3s. Cô độc thay đánh thường bằng Phán quyết gây 1 sát thương, chặn bằng Khiên hoặc ngắt bằng >, cường hóa rút thêm 0,5s cho chu kỳ sau. Chưa tích hợp vào chiến dịch.
+
+### MK-III 4F — Trinity Protocol
+bishop.html bật new BishopTrial(true). Sau 3s, ưu tiên Đại Thanh Trừng nếu còn ấn và đủ đội. Tiếp theo luân phiên Pháo Đài và Bản Án tùy thành viên sống. Hợp lực 3s, nghỉ tối thiểu 5s, không bắt đầu giữa cảnh báo nghi thức. Tạm ngưng đánh thường và niệm phép khi hợp lực. Hạ thành viên tham gia sẽ ngắt. Đại Thanh Trừng gây 2 sát thương, vẽ > rồi < hoặc phá ấn cuối. Pháo Đài gây 1 sát thương và bảo vệ MK-III 2s, vẽ <. Bản Án dùng Verdict.beginAim với năng lượng ấn thay cho mana trong bản thử, V chống xuyên giáp, ngang chống phân tách, > chống EMP hoặc hành quyết. Drone là hiệu ứng ngắm, chưa có mục tiêu riêng. MK-I và MK-II dùng ảnh tham chiếu cùng hệ giáp của BishopTrial, không thay đổi chiến dịch. Nút xem trước Đại Thanh Trừng độc lập với trận.
+
+### MK-III 4G — Chiến trường Tam Vị
+bishop_lab.js và trinity_rig.js dùng chung bộ khớp MK-I/II/III trong trận và xem trước. Choreography lấy giây từ lúc liên kết, giải phóng ở 3s hoặc chuyển sang phản ứng gián đoạn ngay khi bị phá. Rung nhẹ khi Đại Thanh Trừng phát nổ, tắt rung theo prefers-reduced-motion. Chạm drone theo tọa độ khớp trên canvas. Mất cả hai khóa Bản Án đến hết trận, không vô hiệu hóa Đại Thanh Trừng. Chỉ thay đổi sân thử bishop.html, không thêm đội hình vào chiến dịch.
