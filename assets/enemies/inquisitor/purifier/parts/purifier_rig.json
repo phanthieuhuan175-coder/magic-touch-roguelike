@@ -1,0 +1,41 @@
+{
+  "atlas": "purifier_atlas.png",
+  "width": 362,
+  "height": 362,
+  "columns": 4,
+  "designHeight": 320,
+  "sideConvention": "viewer",
+  "parts": [
+    {"id":"cape","parent":"root","first":2,"x":0,"y":-89,"pivotX":181,"pivotY":47,"scaleX":0.73,"scaleY":0.74},
+    {"id":"legLeft","parent":"root","first":8,"x":-31,"y":-18,"pivotX":193,"pivotY":44,"scaleX":0.49,"scaleY":0.53},
+    {"id":"legRight","parent":"root","first":9,"x":31,"y":-18,"pivotX":169,"pivotY":44,"scaleX":0.49,"scaleY":0.53},
+    {"id":"torso","parent":"root","first":1,"x":0,"y":-62,"pivotX":182,"pivotY":166,"scaleX":0.49,"scaleY":0.406},
+    {"id":"tabard","parent":"root","first":3,"x":0,"y":-24,"pivotX":180,"pivotY":98,"scaleX":0.3,"scaleY":0.285},
+    {"id":"armLeft","parent":"root","first":6,"x":-73,"y":-68,"pivotX":176,"pivotY":72,"scaleX":0.445,"scaleY":0.44},
+    {"id":"armRight","parent":"root","first":7,"x":73,"y":-68,"pivotX":182,"pivotY":72,"scaleX":0.445,"scaleY":0.44},
+    {"id":"shoulderLeft","parent":"root","first":4,"x":-68,"y":-78,"pivotX":179,"pivotY":165,"scaleX":0.335,"scaleY":0.295},
+    {"id":"shoulderRight","parent":"root","first":5,"x":68,"y":-78,"pivotX":186,"pivotY":165,"scaleX":0.335,"scaleY":0.295},
+    {"id":"helmet","parent":"root","first":0,"x":0,"y":-99,"pivotX":197,"pivotY":285,"scaleX":0.29,"scaleY":0.26},
+    {"id":"chestCore","parent":"torso","first":10,"x":0,"y":0,"pivotX":180,"pivotY":180,"scaleX":0.53,"scaleY":0.63},
+    {"id":"coreLeft","parent":"shoulderLeft","first":11,"x":0,"y":0,"pivotX":180,"pivotY":177,"scaleX":0.575,"scaleY":0.58},
+    {"id":"coreRight","parent":"shoulderRight","first":11,"x":0,"y":0,"pivotX":180,"pivotY":177,"scaleX":0.575,"scaleY":0.58}
+  ],
+  "frames": [
+    "helmet",
+    "torso",
+    "cape",
+    "tabard",
+    "shoulder_left",
+    "shoulder_right",
+    "arm_left",
+    "arm_right",
+    "leg_left",
+    "leg_right",
+    "core_chest",
+    "core_shoulder"
+  ],
+  "sockets": [
+    {"id":"gripLeft","parent":"armLeft","x":-26,"y":215},
+    {"id":"gripRight","parent":"armRight","x":26,"y":215}
+  ]
+}

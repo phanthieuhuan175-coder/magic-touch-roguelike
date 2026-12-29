@@ -1,0 +1,69 @@
+{
+  "base": "../parts/purifier_rig.json",
+  "atlas": "equipment_atlas.png",
+  "width": 512,
+  "height": 512,
+  "columns": 3,
+  "frames": [
+    "plasma_pistol",
+    "shield",
+    "backpack",
+    "thruster_left",
+    "thruster_right",
+    "exhaust"
+  ],
+  "parts": [
+    {"id":"backpack","parent":"root","first":2,"x":0,"y":-110,"pivotX":237,"pivotY":267,"scaleX":0.4,"scaleY":0.22,"angle":0},
+    {"id":"podLeft","parent":"backpack","first":3,"x":-208.035,"y":-145,"pivotX":265,"pivotY":249,"scaleX":0.48,"scaleY":0.735,"angle":0},
+    {"id":"jetLeft","parent":"podLeft","first":5,"x":-20,"y":151,"pivotX":239,"pivotY":105,"scaleX":0.91,"scaleY":1,"angle":0},
+    {"id":"podRight","parent":"backpack","first":4,"x":208.035,"y":-145,"pivotX":248,"pivotY":249,"scaleX":0.48,"scaleY":0.735,"angle":0},
+    {"id":"jetRight","parent":"podRight","first":5,"x":19,"y":151,"pivotX":239,"pivotY":105,"scaleX":0.91,"scaleY":1,"angle":0},
+    {"id":"pistol","parent":"gripLeft","first":0,"x":-4,"y":-21,"pivotX":396,"pivotY":239,"scaleX":0.545,"scaleY":0.605,"angle":-0.205},
+    {"id":"shield","parent":"gripRight","first":1,"x":56,"y":-58,"pivotX":250,"pivotY":253,"scaleX":0.69,"scaleY":0.71,"angle":0}
+  ],
+  "sockets": [
+    {"id":"muzzle","parent":"pistol","x":-266,"y":181}
+  ],
+  "drawOrder": [
+    "cape",
+    "backpack",
+    "jetLeft",
+    "jetRight",
+    "podLeft",
+    "podRight",
+    "legLeft",
+    "legRight",
+    "torso",
+    "tabard",
+    "pistol",
+    "armLeft",
+    "armRight",
+    "shoulderLeft",
+    "shoulderRight",
+    "helmet",
+    "chestCore",
+    "coreLeft",
+    "coreRight",
+    "shield"
+  ],
+  "cores": {
+    "atlas": "core_states.png",
+    "width": 627,
+    "height": 627,
+    "columns": 2,
+    "frames": [
+      "chest_overload",
+      "shoulder_overload",
+      "chest_cracked",
+      "shoulder_cracked"
+    ],
+    "overload": [
+      {"first":0,"pivotX":346,"pivotY":321,"scaleX":0.255,"scaleY":0.296},
+      {"first":1,"pivotX":300,"pivotY":321,"scaleX":0.25,"scaleY":0.237}
+    ],
+    "cracked": [
+      {"first":2,"pivotX":346,"pivotY":290,"scaleX":0.255,"scaleY":0.296},
+      {"first":3,"pivotX":300,"pivotY":290,"scaleX":0.25,"scaleY":0.237}
+    ]
+  }
+}
