@@ -115,13 +115,46 @@ const POTION_ROWS = [
   '....OOO....'
 ];
 
+const UNICORN_ROWS = [
+  '..................Y.',
+  '......OO.........YG.',
+  '......OWO.......YGO.',
+  '.....OOWWOOOO..YGO..',
+  '....OPPWSWPPPOYGO...',
+  '...OPPPWWWWPPPGO....',
+  '..OPPLSWWWWWWPPO....',
+  '.OPPLLSWWWWWWWWO....',
+  '.OPLLCSWWWWOOWWWO...',
+  'OOLLCSSWWWWCOWWWWO..',
+  '.OLCCSWWWWWWWWWWWWO.',
+  'OLCCLSWWWWPPWWWSSSSO',
+  'OCCLLSWWWWWWSSSSSOSO',
+  '.OLPPSWWWSSOOSSSSSO.',
+  'OLPPSWWWSO...OOOOO..',
+  'OPPLSWWWSO..........',
+  '.OLCSWWWSO..........',
+  '.OCSSWWSSSO.........',
+  '..OOSSSSSSO.........',
+  '....OOOOOOO.........'
+];
+
 const FROG_ROWS = [
-  '.OO....OO.',
-  'OGWO..OGWO',
-  'OGGGGGGGGO',
-  'OGLLLLLLGO',
-  '.OGGGGGGO.',
-  'OGG.OO.GGO'
+  '....OOOO....OOOO....',
+  '...OLLLGO..OLLLGO...',
+  '..OLWWWLGOOGLWWWGO..',
+  '..OGWWOOGGGGOOWWGO..',
+  '..OGWOOOGLLGOOOWGO..',
+  '..OGGWWGGGGGGWWGGO..',
+  '.OLGGGGGSGGSGGGGGSO.',
+  '.OGPPGGGGGGGGGPPGSO.',
+  '..OSGGSOOOOOOSGGSO..',
+  '.OOOSGLLLLLLLLGSOOO.',
+  'OLGGSGGYYYYYYGGSGGGO',
+  'OGGSSOGYWWWWYGOSSGGO',
+  'OSSSOGGYYYYYYGGOSSSO',
+  '.OOOOGGSYYYYSGGOOOO.',
+  '..OGGGSOOOOOOSGGGO..',
+  '..OOOOO......OOOOO..'
 ];
 
 const DRAGON_ROWS = [
@@ -199,7 +232,14 @@ export class SpriteBank {
       elite_knight: buildSprite(KNIGHT_ROWS, { O: '#140c24', R: '#c084fc', M: '#eab308', L: '#fef08a', D: '#1e1b4b', G: '#38bdf8', W: '#f8fafc', S: '#9333ea' }, 2),
       chest: buildSprite(CHEST_ROWS, { O: '#1c1208', G: '#e0a538', W: '#7c4724', Y: '#fef08a' }, 2),
       potion: buildSprite(POTION_ROWS, { O: '#0f172a', C: '#c28b5a', G: '#cbd5e1', P: '#38bdf8', W: '#e0f2fe' }, 2),
-      frog: buildSprite(FROG_ROWS, { O: '#0f291a', G: '#4ade80', W: '#ffffff', L: '#bbf7d0' }, 2),
+      unicorn: buildSprite(UNICORN_ROWS, {
+        O: '#241637', W: '#fff9fc', S: '#c4bcff', P: '#ff76bd',
+        L: '#9156e6', C: '#4cf3ff', Y: '#fff6a4', G: '#ffa633'
+      }),
+      frog: buildSprite(FROG_ROWS, {
+        O: '#102335', G: '#51dc62', W: '#fffef2', L: '#c3ff78',
+        S: '#138368', Y: '#ffe98c', P: '#ff9976'
+      }, 2),
       dragon: buildSprite(DRAGON_ROWS, { O: '#2b0a0a', R: '#ef4444', Y: '#fde047' }, 4),
       boss: buildSprite(BOSS_ROWS, { O: '#090414', P: '#7e22ce', G: '#f59e0b', D: '#1e1b4b', R: '#f43f5e', E: '#fde047' }, 4)
     };

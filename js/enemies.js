@@ -208,7 +208,10 @@ function triggerBossSkill(game, b, skId) {
 
   switch (skId) {
     case 'fog':
-      r.hazards.push({ type: 'fog', x: 70 + Math.random() * (game.w - 220), y: 165 + Math.random() * 120, w: 145, h: 95, life: 4.5 });
+      r.hazards.push({
+        type: 'fog', bossFog: true, life: 6, duration: 6,
+        phase: Math.random() * Math.PI * 2, altitude: 0.42 + Math.random() * 0.22
+      });
       break;
     case 'summon':
       spawnEnemy(game, Math.random() < 0.55 ? 'elite' : 'knight');
@@ -269,9 +272,9 @@ export function updateEnemies(game, dt) {
       continue;
     }
 
-    if (en.frog > 0) {
-      en.frog -= dt;
-      if (en.frog <= 0.65) en.y -= 260 * dt;
+    if (en.frog) {
+      en.frog.age += dt;
+      if (en.frog.age >= FROG_TAKEOFF) en.y -= 260 * dt;
       if (en.y < -40) { r.enemies.splice(i, 1); r.score += 20; }
       continue;
     }
@@ -392,9 +395,59 @@ export function updateEnemies(game, dt) {
   }
 }
 
+const FROG_TAKEOFF = 0.45;
+
+// The animation follows the flight until the frog exits the screen.
+function drawPolymorph(game, ctx, en) {
+  const age = en.frog.age;
+  const flight = Math.max(0, age - FROG_TAKEOFF);
+  const phase = en.x * 0.1;
+  ctx.save();
+  ctx.translate(Math.round(en.x), Math.round(en.y));
+  const glow = ctx.createRadialGradient(0, 0, 9, 0, 0, 37);
+  glow.addColorStop(0, '#acff70bc');
+  glow.addColorStop(1, '#25ec8a00');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-37, -37, 74, 74);
+  if (age < 0.36) {
+    const p = age / 0.36;
+    ctx.globalAlpha = 1 - p;
+    for (let i = 0; i < 9; i++) {
+      const a = phase + i * Math.PI * 2 / 9;
+      const x = Math.round(Math.cos(a) * (10 + p * 31));
+      const y = Math.round(Math.sin(a) * (9 + p * 23) - p * 9);
+      const r = Math.round(12 - 8 * p);
+      ctx.fillStyle = i % 2 ? '#a6fa68' : '#51dca8';
+      ctx.fillRect(x - r, y - r + 3, r * 2, r * 2 - 6);
+      ctx.fillRect(x - r + 3, y - r, r * 2 - 6, r * 2);
+      ctx.fillStyle = '#efffba';
+      ctx.fillRect(x - 3, y - r, 6, 3);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const p = (age * 2.8 + i / 8) % 1;
+    const a = phase + i * 2.4 + age * 2;
+    const x = Math.round(Math.cos(a) * (22 + p * 12));
+    const y = Math.round(Math.sin(a) * 21 + Math.min(flight * 260, 55) * p);
+    ctx.globalAlpha = 1 - p;
+    ctx.fillStyle = i % 2 ? '#dfff87' : '#abfff1';
+    ctx.fillRect(x - 3, y, 7, 2);
+    ctx.fillRect(x, y - 3, 2, 8);
+  }
+  ctx.globalAlpha = 1;
+  const crouch = Math.max(0, 1 - Math.abs(age - 0.39) / 0.09);
+  const stretch = Math.max(0, 1 - Math.abs(age - 0.52) / 0.07);
+  const scale = 1 + 0.18 * crouch - 0.12 * stretch;
+  const drift = Math.sin(flight * 11) * Math.cos(phase);
+  game.sprites.draw(ctx, game.sprites.getEntity('frog'), drift * 6, crouch * 4, 32, {
+    scaleX: scale, scaleY: 1 / scale, rot: drift * 0.14
+  });
+  ctx.restore();
+}
+
 export function drawEnemy(game, ctx, en) {
-  if (en.frog > 0) {
-    game.sprites.draw(ctx, game.sprites.getEntity('frog'), en.x, en.y, 32);
+  if (en.frog) {
+    drawPolymorph(game, ctx, en);
     return;
   }
 
@@ -440,6 +493,11 @@ export function drawEnemy(game, ctx, en) {
     }
 
     const rad = 16;
+    if (game.run.timers.illusion > 0 && b.type !== 'trap') {
+      game.vfx.drawIllusionGlint(ctx, bx, by, game.run.timers.illusion);
+    } else if (game.run.timers.kaleido > 0 && effSym !== b.sym) {
+      game.vfx.drawKaleidoMark(ctx, bx, by, effSym, game.run.timers.kaleido);
+    }
 
     if (blImg) {
       const targetH = isTallSprite ? 48 : 36;
@@ -528,7 +586,11 @@ export function drawEnemy(game, ctx, en) {
 
   const entKey = en.kind === 'elite' ? 'elite_knight' : (en.kind === 'chest' ? 'chest' : (en.kind === 'potion' ? 'potion' : 'knight'));
   const entH = en.kind === 'elite' ? BALANCE.eliteH : (isHumanoid ? BALANCE.knightH : BALANCE.itemH);
-  game.sprites.draw(ctx, game.sprites.getEntity(entKey), en.x, en.y, entH);
+  if (en.kind === 'chest' && game.run.timers.midas > 0) {
+    game.vfx.drawMidasChest(ctx, en, game.run.timers.midas);
+  }
+  if (isHumanoid) game.animation.drawKnight(ctx, en, entH);
+  else game.sprites.draw(ctx, game.sprites.getEntity(entKey), en.x, en.y, entH);
 
   if (en.kind === 'elite' && en.skill) {
     const sk = ELITE_MAP[en.skill];

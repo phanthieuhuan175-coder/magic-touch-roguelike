@@ -61,6 +61,11 @@ export function triggerUltimate(game, id1, id2) {
     maxTimer: 2.2
   };
 
+  // Area ultimates interrupt the knight on cast. Aimed and delayed attacks
+  // resolve below on their own impact frames.
+  if (['malevolent_shrine', 'volcano_eruption', 'deep_forest', 'senbonzakura'].includes(combo.id)) {
+    r.purifier?.magic(game, 2, true);
+  }
   switch (combo.id) {
     // 1. 火 + 木: Sân Khấu Tử Thần (Jhin - 4 phát vuốt ngắm bắn xuyên 4 bóng)
     case 'jhin_stage':
@@ -75,11 +80,13 @@ export function triggerUltimate(game, id1, id2) {
 
     // 2. 火 + 日: Thái Dương Hủy Diệt (Mặt trời thu nhỏ thiêu rụi + sóng xung kích đẩy lùi)
     case 'solar_flare':
+      // Clear the center banner before the faster sun crosses it.
+      r.ultBanner.timer = r.ultBanner.maxTimer = 0.65;
       r.ultimates.push({
         type: 'ult_sun',
         x: game.w / 2,
         y: 34,
-        vy: 94,
+        vy: 188,
         burnTick: 0,
         bossBurned: false,
         life: 6.5
@@ -243,6 +250,40 @@ export function handleJhinPointerMove(game, pos) {
   return true;
 }
 
+// Preview and release share the same ray, including quick-tap auto aim.
+function stageAim(game, start, end) {
+  const r = game.run;
+  // Chạm nhanh thay vì vuốt -> tự ngắm vào kẻ địch thấp nhất
+  let p1 = start;
+  let p2 = end;
+  if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 16) {
+    let lowest = null;
+    for (const en of r.enemies) {
+      if (en.balloons.length > 0 && (!lowest || en.y > lowest.y)) lowest = en;
+    }
+    p1 = { x: game.w / 2, y: game.groundY - 46 };
+    p2 = lowest ? { x: lowest.x, y: lowest.y - 24 } : { x: game.w / 2, y: game.h * 0.35 };
+    if (r.purifier?.active && (!lowest || r.purifier.y > lowest.y)) {
+      p2 = { x: r.purifier.x, y: r.purifier.y };
+    }
+  }
+
+  const ray = extendRay(p1, p2, game.w, game.h);
+  // Tìm tối đa 4 bóng gần đường bắn nhất (xuyên 4 bóng/phát)
+  const candidates = [];
+  for (const en of r.enemies) {
+    for (let i = 0; i < en.balloons.length; i++) {
+      const b = en.balloons[i];
+      const bp = { x: en.x + b.ox, y: en.y + b.oy };
+      const d = distToSegment(bp, ray.a, ray.b);
+      if (d <= 36) candidates.push({ en, idx: i, d, bp });
+    }
+  }
+  candidates.sort((x, y) => x.d - y.d);
+  const pierced = candidates.slice(0, 4);
+  return { ray, pierced, fallback: p2 };
+}
+
 export function handleJhinPointerUp(game, pos) {
   const r = game.run;
   const js = r?.jhinStage;
@@ -254,19 +295,7 @@ export function handleJhinPointerUp(game, pos) {
   js.aimEnd = null;
   if (js.shotsLeft <= 0) return true;
 
-  // Chạm nhanh thay vì vuốt -> tự ngắm vào kẻ địch thấp nhất
-  let p1 = start;
-  let p2 = end;
-  if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 16) {
-    let lowest = null;
-    for (const en of r.enemies) {
-      if (en.balloons.length > 0 && (!lowest || en.y > lowest.y)) lowest = en;
-    }
-    p1 = { x: game.w / 2, y: game.groundY - 46 };
-    p2 = lowest ? { x: lowest.x, y: lowest.y - 24 } : { x: game.w / 2, y: game.h * 0.35 };
-  }
-
-  const ray = extendRay(p1, p2, game.w, game.h);
+  const { ray, pierced, fallback } = stageAim(game, start, end);
   const shotIndex = 5 - js.shotsLeft; // 1, 2, 3, 4
   const isFourth = shotIndex === 4;
   js.shotsLeft--;
@@ -281,20 +310,7 @@ export function handleJhinPointerUp(game, pos) {
     isFourth ? 0.45 : 0.28
   );
 
-  // Tìm tối đa 4 bóng gần đường bắn nhất (xuyên 4 bóng/phát)
-  const candidates = [];
-  for (const en of r.enemies) {
-    for (let i = 0; i < en.balloons.length; i++) {
-      const b = en.balloons[i];
-      const bp = { x: en.x + b.ox, y: en.y + b.oy };
-      const d = distToSegment(bp, ray.a, ray.b);
-      if (d <= 36) candidates.push({ en, idx: i, d, bp });
-    }
-  }
-  candidates.sort((x, y) => x.d - y.d);
-  const pierced = candidates.slice(0, 4);
-
-  let impactPos = pierced[0]?.bp || p2;
+  let impactPos = pierced[0]?.bp || fallback;
   const byEnemy = new Map();
   for (const item of pierced) {
     if (!byEnemy.has(item.en)) byEnemy.set(item.en, []);
@@ -314,6 +330,10 @@ export function handleJhinPointerUp(game, pos) {
     }
   }
 
+  if (r.purifier?.active && distToSegment(r.purifier, ray.a, ray.b) <= 42) {
+    impactPos = { x: r.purifier.x, y: r.purifier.y };
+    r.purifier.magic(game, isFourth ? 2 : 1, true);
+  }
   if (r.boss && distToSegment({ x: r.boss.x, y: r.boss.y }, ray.a, ray.b) <= 58) {
     impactPos = { x: r.boss.x, y: r.boss.y };
     damageBoss(game, isFourth ? 2 : 1);
@@ -409,8 +429,12 @@ export function updateUltimates(game, dt) {
           game.vfx.burst(u.x, game.groundY - 16, '#fb923c', 38, 235);
           game.explodeRadius(u.x, game.groundY - 24, 175, 'ultimate');
           game.pushAllEnemiesUp(230, '#fde047');
+          r.purifier?.magic(game, 2, true);
           if (r.boss) damageBoss(game, 1);
-          u.life = 0;
+          // Switch to a visual-only afterglow so the impact cannot trigger twice.
+          u.type = 'ult_solar_wave';
+          u.y = game.groundY - 16;
+          u.life = u.maxLife = 0.62;
         }
         break;
       }
@@ -653,6 +677,10 @@ export function updateUltimates(game, dt) {
               if (bi !== -1) game.damageBalloon(en, bi, 1, 'ultimate');
             }
           }
+          if (r.purifier?.active && !u.bossPunched) {
+            u.bossPunched = true;
+            r.purifier.magic(game, 2, true);
+          }
           if (r.boss && !u.bossPunched) {
             u.bossPunched = true;
             damageBoss(game, 1);
@@ -667,6 +695,7 @@ export function updateUltimates(game, dt) {
         if (u.fireTimer <= 0 && u.volley < 2) {
           u.fireTimer = 0.52;
           u.volley++;
+          r.purifier?.magic(game, 1, true);
           game.sfx.sniper(u.volley === 2);
           game.vfx.addShake(8);
           for (const g of u.gates) {
@@ -721,6 +750,7 @@ export function updateUltimates(game, dt) {
               game.dropEnemy(en, true);
             }
           }
+          r.purifier?.magic(game, 2, true);
           if (r.boss) damageBoss(game, 2);
         }
         break;
@@ -749,6 +779,7 @@ export function updateUltimates(game, dt) {
           for (const en of r.enemies) {
             en.petrified = Math.max(en.petrified || 0, 5.0);
           }
+          r.purifier?.magic(game, 2, true);
           if (r.boss) {
             r.boss.petrified = 4.0;
             damageBoss(game, 2);
@@ -762,26 +793,305 @@ export function updateUltimates(game, dt) {
   }
 }
 
+// Cache the architecture at two logical pixels per texel. Only light, ash and cuts move.
+let shrineSky;
+function buildShrineSky(h) {
+  const sky = document.createElement('canvas');
+  sky.width = 180;
+  sky.height = h;
+  const c = sky.getContext('2d');
+  const ink = '#130b1c', gold = '#ffb855', red = '#da3524';
+  const box = (x, y, w, height, color) => {
+    c.fillStyle = color;
+    c.fillRect(Math.round(x), Math.round(y), w, height);
+  };
+  const horizon = Math.round(h * 0.6);
+  const moon = horizon - 49;
+  const skyColor = c.createLinearGradient(0, 0, 0, h);
+  skyColor.addColorStop(0, '#0e0719');
+  skyColor.addColorStop(0.38, '#830f30');
+  skyColor.addColorStop(0.62, '#ff521b');
+  skyColor.addColorStop(1, '#190819');
+  box(0, 0, 180, h, skyColor);
+  const halo = c.createRadialGradient(90, moon, 38, 90, moon, 85);
+  halo.addColorStop(0, '#ff6d13');
+  halo.addColorStop(1, '#eb092000');
+  box(0, 0, 180, h, halo);
+  const disc = c.createLinearGradient(0, moon - 43, 0, moon + 43);
+  disc.addColorStop(0, '#ffe38c');
+  disc.addColorStop(0.46, '#ff8728');
+  disc.addColorStop(1, '#ed2917');
+  for (let i = -43; i <= 43; i++) {
+    const r = Math.round(Math.sqrt(43 * 43 - i * i));
+    box(90 - r, moon + i, 2 * r, 1, '#ffd574');
+    if (r > 2) box(92 - r, moon + i, 2 * r - 4, 1, disc);
+  }
+  // Torn clouds and distant jagged ridges.
+  for (let i = 0; i < 54; i++) {
+    const x = i * 73 % 214 - 34, y = (i * 37) % (horizon - 8);
+    box(x, y, 19 + i % 29, 1 + i % 3, '#43092770');
+    box(x + 8, y - 1, 13, 1, '#530d2c70');
+  }
+  for (let x = 0; x < 180; x++) {
+    const y = horizon - Math.abs(x - 90) * 0.44 + Math.sin(x * 0.16) * 10 + Math.sin(x * 1.8) * 3;
+    box(x, y, 1, h, '#4d1026');
+    box(x, y + 18 + Math.sin(x * 0.29) * 7, 1, h, '#240f24');
+  }
+  c.translate(90, horizon);
+  // Stepped courtyard, glowing doorway and the slatted side chambers.
+  box(-49, 0, 98, 50, ink);
+  const portal = c.createLinearGradient(0, 3, 0, 49);
+  portal.addColorStop(0, '#40061e');
+  portal.addColorStop(0.75, '#ff3912');
+  portal.addColorStop(1, '#ffdc6b');
+  box(-14, 0, 28, 49, portal);
+  for (let i = 0; i < 14; i++) {
+    const w = 30 + 4 * i;
+    box(-w, 49 + i * 4, w * 2, 4, ink);
+    box(-w, 49 + i * 4, w * 2, 1, i < 6 ? '#ae2931' : '#51142a');
+    box(-12 - i, 49 + i * 4, 24 + 2 * i, 1, i < 4 ? gold : red);
+  }
+  for (const side of [-1, 1]) {
+    c.save(); c.scale(side, 1);
+    for (let i = 0; i < 5; i++) {
+      const x = 27 + i * 6, y = 43 + i * 11;
+      box(x, y, 4, 15, ink);
+      box(x, y, 1, 14, red);
+      box(x - 1, y, 6, 1, gold);
+      box(x + 1, y - 3, 2, 3, '#ff671c');
+    }
+    for (let x = 22; x < 46; x += 3) box(x, 16, 2, 21, '#c5281a');
+    for (const y of [20, 29, 33]) box(21, y, 25, 2, ink);
+    for (const x of [14, 32, 45]) {
+      box(x, 6, 6, 43, '#680e23');
+      box(x, 6, 2, 43, red);
+      for (const y of [12, 42, 46]) box(x - 1, y, 8, 1, gold);
+    }
+    for (const x of [28, 53]) {
+      const y = x === 28 ? 18 : 11;
+      box(x, 0, 1, y + 15, ink);
+      box(x - 3, y, 7, 10, red);
+      box(x - 2, y + 1, 5, 8, gold);
+      box(x - 1, y + 2, 3, 6, '#fff19d');
+      box(x - 2, y + 4, 5, 1, '#f76717');
+      box(x, y + 11, 1, 5, red);
+    }
+    // Curved eaves, tile seams and gilded tips on three roof tiers.
+    for (const [w, base] of [[35, -31], [48, -13], [66, 7]]) {
+      for (let x = 0; x <= w; x++) {
+        const p = x / w;
+        const y = base - Math.round(15 * (1 - p) ** 2 + 10 * p ** 8);
+        box(x, y - 6, 1, 10, ink);
+        box(x, y - 7, 1, 1, p > 0.86 ? gold : '#ff6137');
+        box(x, y - 5, 1, 4, x % 4 ? '#321326' : '#662030');
+        box(x, y, 1, 1, red);
+        if (x % 4 === 0) box(x, y + 2, 1, 1, gold);
+        if (p < 0.58) box(x, y + 4, 1, 13, x % 5 ? '#601127' : ink);
+      }
+      box(w - 1, base - 20, 2, 5, gold);
+    }
+    c.restore();
+  }
+  box(-1, -68, 3, 17, ink);
+  for (const y of [-65, -61, -57]) box(-3, y, 7, 1, gold);
+  return sky;
+}
+
+export function drawShrineSky(ctx, w, h, life) {
+  const height = Math.ceil(h / 2);
+  if (shrineSky?.height !== height) shrineSky = buildShrineSky(height);
+  const t = 4 - life;
+  const fade = Math.min(1, t * 5, life * 3);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalAlpha = fade;
+  ctx.drawImage(shrineSky, 0, 0, w, height * 2);
+  ctx.translate(w / 2, Math.round(height * 0.6) * 2);
+  // A suspended seal in the doorway, separate from the playable symbols.
+  ctx.save();
+  ctx.translate(0, 48 + Math.sin(t * 4) * 3);
+  ctx.rotate(t * 0.8);
+  ctx.strokeStyle = '#ffbd57';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 8; i++) {
+    ctx.rotate(Math.PI / 4);
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0.1, 0.68);
+    ctx.stroke();
+    ctx.fillStyle = '#fff1a4';
+    ctx.fillRect(17, -1, 6, 2);
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.translate(0, 48 + Math.sin(t * 4) * 3);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#350824'; ctx.fillRect(-10, -10, 20, 20);
+  ctx.strokeStyle = '#ffda69'; ctx.lineWidth = 2; ctx.strokeRect(-10, -10, 20, 20);
+  ctx.fillStyle = '#ff481b'; ctx.fillRect(-6, -6, 12, 12);
+  ctx.fillStyle = '#fff396'; ctx.fillRect(-3, -3, 6, 6);
+  ctx.restore();
+  ctx.globalCompositeOperation = 'lighter';
+  const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 34);
+  glow.addColorStop(0, '#ff9a32aa');
+  glow.addColorStop(1, '#ff350000');
+  for (const x of [-106, -56, 0, 56, 106]) {
+    ctx.save();
+    ctx.translate(x, x === 0 ? 80 : Math.abs(x) === 56 ? 46 : 32);
+    ctx.globalAlpha = fade * (0.78 + 0.2 * Math.sin(t * 9 + x));
+    ctx.fillStyle = glow;
+    ctx.fillRect(-34, -34, 68, 68);
+    ctx.restore();
+  }
+  for (let i = 0; i < 95; i++) {
+    const p = (i * 0.618 + t * (0.13 + i % 5 * 0.043)) % 1;
+    ctx.globalAlpha = fade * Math.sin(p * Math.PI);
+    ctx.fillStyle = i % 3 ? '#ff692c' : '#ffdb75';
+    ctx.fillRect(Math.round(i * 137 % w - w / 2 + 10 * Math.sin(i + t * 4)),
+      Math.round((0.4 - p) * h), 2, 2 + i % 5);
+  }
+  ctx.restore();
+}
+
+function drawShrineCut(ctx, sl) {
+  const a = sl.life / 0.24;
+  const dx = sl.x2 - sl.x1, dy = sl.y2 - sl.y1;
+  const r = Math.hypot(dx, dy) / 2;
+  ctx.save();
+  ctx.translate(sl.x1 + dx / 2, sl.y1 + dy / 2);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.globalAlpha = Math.min(1, a * 1.6);
+  ctx.scale(1, 0.25 + a * 0.75);
+  for (const [width, color] of [[12, '#28051cbb'], [8, '#ff143a'], [3, '#fff5cc']]) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-r, 0);
+    ctx.quadraticCurveTo(0, -width - 3, r, 0);
+    ctx.quadraticCurveTo(0, width - 3, -r, 0);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ffb752';
+  for (let i = 1; i <= 8; i++) {
+    ctx.fillRect(Math.cos(i * r) * r * 0.72, Math.sin(i * r) * (10 + 38 * (1 - a)), 5, 2);
+  }
+  ctx.restore();
+}
+
+function drawSolarFlare(ctx, u) {
+  const t = (u.y - 34) / u.vy;
+  const turn = Math.PI * 2;
+  ctx.save();
+  ctx.translate(u.x, u.y);
+  const halo = ctx.createRadialGradient(0, 0, 36, 0, 0, 112);
+  halo.addColorStop(0, '#fffa9c');
+  halo.addColorStop(0.24, '#ff7a09c9');
+  halo.addColorStop(0.72, '#ff361953');
+  halo.addColorStop(1, '#ff420000');
+  ctx.fillStyle = halo;
+  ctx.fillRect(-112, -112, 224, 224);
+
+  // Tongues of fire and rising cinders trail the moving sphere.
+  const flame = ctx.createLinearGradient(0, -156, 0, -18);
+  flame.addColorStop(0, '#ff301000');
+  flame.addColorStop(0.65, '#ff510b9c');
+  flame.addColorStop(1, '#ffef66');
+  ctx.fillStyle = flame;
+  for (let i = -4; i <= 4; i++) {
+    const x = i * 11;
+    const sway = 13 * Math.sin(t * 10 + i * 2);
+    const top = -137 + 14 * Math.abs(i) + 24 * Math.sin(i * 6.9 + t * 14);
+    ctx.beginPath();
+    ctx.moveTo(x - 14, -15);
+    ctx.quadraticCurveTo(x + sway, -68, x - sway, top);
+    ctx.quadraticCurveTo(x + 22 + sway, -55, x + 13, -15);
+    ctx.fill();
+  }
+  for (let i = 0; i < 34; i++) {
+    const p = (i * 0.618 + t * (0.9 + i % 4 * 0.15)) % 1;
+    ctx.globalAlpha = 1 - p;
+    ctx.fillStyle = i % 2 ? '#ffb12b' : '#fffaa9';
+    ctx.fillRect(Math.round(Math.sin(i * 4 + p) * (55 + p * 32)), -24 - Math.round(p * 151), 2, 3 + i % 6);
+  }
+  ctx.globalAlpha = 1;
+  // Broken gold arc at the 96 px burn radius.
+  ctx.save();
+  ctx.rotate(t * 0.6);
+  for (let i = 0; i < 12; i++) {
+    ctx.rotate(turn / 12);
+    ctx.strokeStyle = '#ffd96fbd';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, 96, 0.06, turn / 12 - 0.06); ctx.stroke();
+    ctx.fillStyle = '#ffed94';
+    ctx.beginPath(); ctx.moveTo(88, 0); ctx.lineTo(96, -3);
+    ctx.lineTo(102, 0); ctx.lineTo(96, 3); ctx.fill();
+  }
+  ctx.restore();
+  for (let i = 0; i < 36; i++) {
+    const a = i * turn / 36 + t * 0.48;
+    const r = 60 + 9 * Math.sin(t * 9 + i * 7) + (i % 3 ? 0 : 14);
+    ctx.fillStyle = i % 3 ? '#ff9c14' : '#ffef87';
+    ctx.beginPath();
+    ctx.moveTo(42 * Math.cos(a - 0.18), 42 * Math.sin(a - 0.18));
+    ctx.quadraticCurveTo(60 * Math.cos(a), 60 * Math.sin(a), r * Math.cos(a + 0.13), r * Math.sin(a + 0.13));
+    ctx.lineTo(44 * Math.cos(a + 0.09), 44 * Math.sin(a + 0.09));
+    ctx.fill();
+  }
+  const core = ctx.createRadialGradient(-12, -13, 4, 0, 0, 49);
+  core.addColorStop(0, '#ffffd2');
+  core.addColorStop(0.46, '#ffdf39');
+  core.addColorStop(0.83, '#ff6506');
+  core.addColorStop(1, '#c62509');
+  ctx.fillStyle = core;
+  ctx.strokeStyle = '#fff5a1';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 0, 49, 0, turn); ctx.fill(); ctx.stroke();
+  ctx.clip();
+  for (let i = 0; i < 58; i++) {
+    const a = i * 2.4 + t * (0.6 + i % 3 * 0.2);
+    const r = Math.sqrt(i / 58) * 48;
+    ctx.strokeStyle = i % 3 ? '#fff892aa' : '#ff6a1288';
+    ctx.lineWidth = 1 + i % 4;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 3 + i % 9, a + t * 2, a + t * 2 + 2.6);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSolarWave(ctx, u) {
+  const p = 1 - u.life / u.maxLife;
+  const radius = 175 * (1 - (1 - p) ** 3);
+  ctx.save();
+  ctx.translate(u.x, u.y);
+  ctx.globalAlpha = 1 - p;
+  const fire = ctx.createLinearGradient(0, 0, 0, -180);
+  fire.addColorStop(0, '#fffbb2');
+  fire.addColorStop(0.45, '#ff740abb');
+  fire.addColorStop(1, '#ff340000');
+  ctx.fillStyle = fire;
+  for (let i = -9; i <= 9; i++) {
+    const x = radius * i / 9;
+    const h = (60 + 100 * Math.abs(Math.cos(i * 4))) * Math.sin(Math.PI * p);
+    ctx.beginPath();
+    ctx.moveTo(x - 24, 0); ctx.quadraticCurveTo(x, -h * 0.25, x * 1.28, -h);
+    ctx.lineTo(x + 20, 0); ctx.fill();
+  }
+  ctx.strokeStyle = '#fff9b3';
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.ellipse(0, 0, radius, radius * 0.19, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
 // ==================== RENDER LỚP DƯỚI ĐỊCH ====================
 export function drawUltimatesUnder(game, ctx) {
   const r = game.run;
   if (!r) return;
+  if (r.jhinStage) drawStageBackdrop(game, ctx, r.jhinStage);
 
   for (const u of r.ultimates) {
-    if (u.type === 'ult_shrine') {
-      ctx.save();
-      ctx.fillStyle = 'rgba(127, 29, 29, 0.30)';
-      ctx.fillRect(0, 0, game.w, game.groundY);
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.38)';
-      ctx.lineWidth = 6;
-      const cx = game.w / 2, topY = game.groundY - 190;
-      ctx.beginPath();
-      ctx.moveTo(cx - 90, topY); ctx.lineTo(cx + 90, topY);
-      ctx.moveTo(cx - 72, topY + 22); ctx.lineTo(cx + 72, topY + 22);
-      ctx.moveTo(cx - 52, topY); ctx.lineTo(cx - 56, game.groundY);
-      ctx.moveTo(cx + 52, topY); ctx.lineTo(cx + 56, game.groundY);
-      ctx.stroke();
-      ctx.restore();
+    if (u.type === 'ult_sun') {
+      drawSolarFlare(ctx, u);
+    } else if (u.type === 'ult_solar_wave') {
+      drawSolarWave(ctx, u);
     } else if (u.type === 'ult_forest') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -827,54 +1137,12 @@ export function drawUltimatesOver(game, ctx) {
 
   for (const u of r.ultimates) {
     switch (u.type) {
-      case 'ult_jhin_lotus': {
-        const a = Math.max(0, u.life / u.maxLife);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = a;
-        ctx.translate(u.x, u.y);
-        ctx.rotate((1 - a) * 1.4);
-        for (let k = 0; k < 8; k++) {
-          ctx.rotate(Math.PI / 4);
-          ctx.fillStyle = k % 2 === 0 ? '#e879f9' : '#f43f5e';
-          ctx.beginPath();
-          ctx.ellipse(u.r * 0.42, 0, u.r * 0.44, u.r * 0.16, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.arc(0, 0, u.r * 0.18, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+      case 'ult_jhin_lotus':
+        drawStageLotus(ctx, u);
         break;
-      }
-
-      case 'ult_sun': {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createRadialGradient(u.x, u.y, 6, u.x, u.y, 96);
-        g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.28, '#fde047');
-        g.addColorStop(0.6, 'rgba(249, 115, 22, 0.58)');
-        g.addColorStop(1, 'rgba(249, 115, 22, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(u.x, u.y, 96, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-        break;
-      }
 
       case 'ult_shrine': {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        for (const sl of u.slashes) {
-          ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.moveTo(sl.x1, sl.y1); ctx.lineTo(sl.x2, sl.y2); ctx.stroke();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.moveTo(sl.x1, sl.y1); ctx.lineTo(sl.x2, sl.y2); ctx.stroke();
-        }
-        ctx.restore();
+        for (const sl of u.slashes) drawShrineCut(ctx, sl);
         break;
       }
 
@@ -991,36 +1259,150 @@ export function drawUltimatesOver(game, ctx) {
     }
   }
 
-  // Rèm sân khấu & tia ngắm bắn của Sân Khấu Tử Thần (Jhin)
-  if (r.jhinStage) {
-    const js = r.jhinStage;
-    const cw = 34 * js.curtain;
+  if (r.jhinStage) drawStageSight(game, ctx, r.jhinStage);
+}
+
+function drawStageBackdrop(game, ctx, stage) {
+  const w = game.w, h = game.groundY, t = 9 - stage.timer;
+  ctx.save();
+  ctx.globalAlpha = stage.curtain;
+  ctx.fillStyle = '#10072191';
+  ctx.fillRect(0, 0, w, h);
+  for (const side of [1, -1]) {
     ctx.save();
-    ctx.fillStyle = 'rgba(88, 28, 135, 0.85)';
-    ctx.fillRect(0, 0, cw, game.groundY);
-    ctx.fillRect(game.w - cw, 0, cw, game.groundY);
-    ctx.strokeStyle = '#fde047';
+    if (side < 0) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+    const focus = w * (0.63 + 0.15 * Math.sin(t * 1.4));
+    const light = ctx.createLinearGradient(0, 0, 0, h);
+    light.addColorStop(0, '#fff2b590');
+    light.addColorStop(1, '#ff91dd05');
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.moveTo(23, 0); ctx.lineTo(37, 0);
+    ctx.lineTo(focus + 98, h); ctx.lineTo(focus - 98, h);
+    ctx.fill();
+    for (let i = 0; i < 24; i++) {
+      const p = (i * 0.618 + t * 0.09) % 1;
+      ctx.fillStyle = i % 2 ? '#ffd9899c' : '#ff81d499';
+      ctx.fillRect(30 + p * (focus - 30 + Math.sin(i * 7 + t) * 82), p * h, 2, 2);
+    }
+    ctx.scale(stage.curtain || 0.001, 1);
+    const velvet = ctx.createLinearGradient(0, 0, 40, 0);
+    for (const [i, c] of ['#300d30','#b92665','#460d37','#8d194c','#31092f','#cb3263','#4b082d'].entries()) {
+      velvet.addColorStop(i / 6, c);
+    }
+    ctx.fillStyle = velvet;
+    ctx.strokeStyle = '#ffcb76';
     ctx.lineWidth = 2;
-    ctx.strokeRect(cw - 2, 0, 2, game.groundY);
-    ctx.strokeRect(game.w - cw, 0, 2, game.groundY);
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(45, 0);
+    ctx.quadraticCurveTo(41, h * 0.46, 11, h * 0.64);
+    ctx.quadraticCurveTo(15, h * 0.88, 34, h);
+    ctx.lineTo(0, h); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffcf72';
+    ctx.fillRect(0, h * 0.64 - 4, 17, 6);
+    ctx.fillRect(14, h * 0.64, 2, 23);
+    ctx.fillRect(12, h * 0.64 + 20, 6, 9);
+    ctx.restore();
+  }
+  ctx.restore();
+}
 
-    const bullets = Array.from({ length: 4 }, (_, idx) => (idx < js.shotsLeft ? (idx === 3 ? '④' : '◆') : '◇')).join(' ');
-    ctx.font = 'bold 13px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = js.shotsLeft === 1 ? '#f43f5e' : '#f0abfc';
-    ctx.fillText(`🎭 SÂN KHẤU TỬ THẦN: ${bullets} (Vuốt ngắm bắn)`, game.w / 2, 74);
-
-    if (js.aimStart && js.aimEnd) {
-      const ray = extendRay(js.aimStart, js.aimEnd, game.w, game.h);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = js.shotsLeft === 1 ? '#f43f5e' : '#e879f9';
-      ctx.setLineDash([8, 6]);
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(ray.a.x, ray.a.y);
-      ctx.lineTo(ray.b.x, ray.b.y);
-      ctx.stroke();
+function drawStageSight(game, ctx, stage) {
+  const last = stage.shotsLeft === 1;
+  const color = last ? '#ff597d' : '#ef9aff';
+  const boss = game.run.boss;
+  ctx.save();
+  // Keep the boss health bar and skill warnings readable on entry.
+  ctx.translate(game.w / 2, boss && boss.y < 168 ? game.groundY - 104 : 72);
+  ctx.fillStyle = '#1d0b25ef';
+  ctx.strokeStyle = '#edbe72';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(-111, -18, 222, 40, 9); ctx.fill(); ctx.stroke();
+  ctx.font = 'bold 12px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff1ca';
+  ctx.fillText(last ? 'HOA LỬA TÍM' : 'VUỐT NGẮM BẮN', -45, 3);
+  ctx.fillStyle = stage.timer < 2 ? '#ff6076' : '#ffda8b';
+  ctx.fillRect(-98, 13, 196 * stage.timer / 9, 3);
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.translate(26 + i * 21, -2);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = i === 3 ? '#ff727e' : '#f4b4ff';
+    ctx.strokeRect(-5, -5, 10, 10);
+    if (i >= 4 - stage.shotsLeft) {
+      ctx.fillStyle = i === 3 ? '#ff305d' : '#cc5ef8';
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.fillStyle = '#fff'; ctx.fillRect(-3, -3, 3, 3);
     }
     ctx.restore();
   }
+  ctx.restore();
+  if (!stage.aimStart || !stage.aimEnd) return;
+  const { ray, pierced, fallback } = stageAim(game, stage.aimStart, stage.aimEnd);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, game.w, game.groundY);
+  ctx.clip();
+  ctx.beginPath();
+  ctx.moveTo(ray.a.x, ray.a.y); ctx.lineTo(ray.b.x, ray.b.y);
+  ctx.lineWidth = 8; ctx.strokeStyle = color + '55'; ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#ffeed6';
+  ctx.setLineDash([12, 6]); ctx.lineDashOffset = stage.timer * 40; ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = color;
+  for (const { bp } of pierced) {
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 19, k * Math.PI / 2 - 0.43, k * Math.PI / 2 + 0.43);
+      ctx.stroke();
+    }
+  }
+  const bossHit = boss && distToSegment(boss, ray.a, ray.b) <= 58;
+  const knight = game.run.purifier;
+  const knightHit = knight?.active && distToSegment(knight, ray.a, ray.b) <= 42;
+  const center = bossHit ? boss : knightHit ? knight : pierced[0]?.bp;
+  if (center) {
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, bossHit || knightHit ? 46 : 22, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffe48a'; ctx.stroke();
+  }
+  if (last) {
+    const hit = center || fallback;
+    ctx.beginPath(); ctx.arc(hit.x, hit.y, 185, 0, Math.PI * 2);
+    ctx.fillStyle = '#f0205018'; ctx.fill();
+    ctx.strokeStyle = '#ff6689ad'; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawStageLotus(ctx, u) {
+  const t = 1 - u.life / u.maxLife;
+  const size = 1 - (1 - t) ** 4;
+  ctx.save();
+  ctx.translate(u.x, u.y);
+  ctx.globalAlpha = Math.min(1, (1 - t) * 2);
+  for (let layer = 0; layer < 3; layer++) {
+    ctx.save();
+    ctx.rotate(layer * 0.39 + t * (layer === 1 ? -0.85 : 0.65));
+    const radius = (185 - layer * 51) * size + 1;
+    const petal = ctx.createLinearGradient(0, 0, radius, 0);
+    petal.addColorStop(0, '#fff5a9');
+    petal.addColorStop(0.42, layer === 1 ? '#ff376cde' : '#d84affde');
+    petal.addColorStop(1, '#55057455');
+    ctx.fillStyle = petal;
+    ctx.strokeStyle = layer === 1 ? '#ffbf94' : '#ffbcff';
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 8; k++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(radius * 0.5, -radius * 0.4, radius * 0.7, -radius * 0.16, radius, 0);
+      ctx.bezierCurveTo(radius * 0.7, radius * 0.16, radius * 0.5, radius * 0.4, 0, 0);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.fillStyle = '#fff7ce';
+  ctx.beginPath(); ctx.arc(0, 0, 16 * size, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }

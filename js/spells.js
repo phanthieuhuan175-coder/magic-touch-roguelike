@@ -77,10 +77,15 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
   switch (sp.id) {
     case 'hourglass':
       r.timers.slow = Math.max(r.timers.slow, 5.0 * slowMult);
+      game.vfx.startHourglass(r.timers);
       game.vfx.ring(game.w / 2, game.h * 0.4, 210, '#4dd0e1', 0.45);
       break;
 
     case 'lightning':
+      if (r.purifier?.active) {
+        game.vfx.strike(r.purifier.x, r.purifier.x, r.purifier.y, true);
+        r.purifier.magic(game);
+      }
       game.sfx.thunder();
       game.vfx.addHitStop(0.055);
       game.vfx.addShake(12);
@@ -103,7 +108,8 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
     case 'frog':
       r.enemies.forEach((en) => {
         if (en.kind === 'knight' || en.kind === 'elite') {
-          en.frog = 1.1;
+          // A repeat cast must not restart a frog's takeoff.
+          if (!en.frog) en.frog = { age: 0 };
           en.balloons = [];
           game.vfx.burst(en.x, en.y, '#4ade80', 10, 90);
         }
@@ -131,6 +137,7 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
     }
 
     case 'nuke':
+      r.purifier?.magic(game);
       game.sfx.explode();
       game.vfx.addHitStop(0.05);
       game.vfx.addShake(11);
@@ -179,6 +186,9 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
       break;
 
     case 'blizzard':
+      if (r.purifier?.active && !r.purifier.cores.canUse('guard')) {
+        r.purifier.freeze = Math.max(r.purifier.freeze, 2 * slowMult);
+      }
       r.timers.blizzard = 4.0 * slowMult;
       game.vfx.blizzardDuration = r.timers.blizzard;
       r.enemies.forEach((en) => {
@@ -194,6 +204,9 @@ export function executeSpell(game, sp, isEcho = false, guided = false) {
       break;
 
     case 'tornado':
+      if (r.purifier?.active && !r.purifier.cores.canUse('guard')) {
+        r.purifier.enter('stunned', 1.2);
+      }
       r.hazards = r.hazards.filter((hz) => hz.type !== 'fog');
       r.hazards.push({ type: 'tornado', x: game.w / 2, y: game.groundY, vy: -320, life: 1.6 });
       r.enemies.forEach((en) => {
@@ -227,7 +240,7 @@ function steerDragon(game, hz, dt) {
       if (en.kind !== 'knight' && en.kind !== 'elite') continue;
       if (!goal || en.y > goal.y) goal = en;
     }
-    goal ||= r.boss || {
+    goal ||= (r.purifier?.active && r.purifier) || r.boss || {
       x: game.w * (0.5 + 0.32 * Math.cos(hz.t * 2.7)),
       y: game.groundY * (0.46 + 0.28 * Math.sin(hz.t * 2.7))
     };
@@ -298,6 +311,11 @@ export function updateHazards(game, dt) {
           game.dropEnemy(en, true);
         }
       }
+      if (r.purifier?.active && hz.bossHitCd <= 0 &&
+          checkPts.some(pt => Math.hypot(pt.x - r.purifier.x, pt.y - r.purifier.y) < 46)) {
+        hz.bossHitCd = 1.1;
+        r.purifier.magic(game, game.hasCard('dragon_fury') ? 2 : 1);
+      }
       if (r.boss && hz.bossHitCd <= 0 && Math.hypot(r.boss.x - hz.x, r.boss.y - hz.y) < 58) {
         hz.bossHitCd = 1.1;
         damageBoss(game, game.hasCard('dragon_fury') ? 2 : 1);
@@ -316,7 +334,11 @@ export function updateHazards(game, dt) {
       hz.x += hz.vx * dt;
       hz.y += hz.vy * dt;
       game.vfx.burst(hz.x, hz.y, '#ff924c', 1, 50, 1);
-      if (r.boss && Math.hypot(r.boss.x - hz.x, r.boss.y - hz.y) < 52) {
+      if (r.purifier?.active && Math.hypot(r.purifier.x - hz.x, r.purifier.y - hz.y) < 46) {
+        game.vfx.meteorImpact(hz.x, hz.y);
+        game.explodeRadius(hz.x, hz.y, 76, 'spell');
+        hz.life = 0;
+      } else if (r.boss && Math.hypot(r.boss.x - hz.x, r.boss.y - hz.y) < 52) {
         game.vfx.meteorImpact(hz.x, hz.y);
         damageBoss(game, 1);
         hz.life = 0;
@@ -491,12 +513,83 @@ function drawBlackHole(ctx, sprites, hz) {
   ctx.restore();
 }
 
+// Wind ribbons rise along a bent funnel. Use hazard time only, including for debris.
+function drawTornado(ctx, hz) {
+  const t = 1.6 - hz.life;
+  const opacity = Math.min(1, hz.life / 0.26);
+  const bend = u => 13 * u * Math.sin(t * 6 + u * 4);
+  const radius = u => 5 + 62 * u * u;
+  ctx.save();
+  ctx.translate(hz.x, hz.y + 38);
+  ctx.scale(0.55 + 0.45 * Math.min(1, t / 0.15), 1);
+  ctx.globalAlpha = opacity;
+  const haze = ctx.createRadialGradient(0, -84, 0, 0, -84, 96);
+  haze.addColorStop(0, '#49ffdc66');
+  haze.addColorStop(1, '#38bfff00');
+  ctx.fillStyle = haze;
+  ctx.fillRect(-96, -180, 192, 192);
+
+  // Dark inner eye and a luminous lip.
+  ctx.beginPath();
+  ctx.ellipse(bend(1), -128, 65, 14, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#103b60bc';
+  ctx.fill();
+  ctx.strokeStyle = '#8affed';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  for (let i = 0; i < 10; i++) {
+    const u = (i + (t * 4) % 1) / 10;
+    const r = radius(u);
+    const y = -128 * u;
+    const phase = 13 * t - 8 * u;
+    ctx.save();
+    ctx.translate(bend(u), y);
+    ctx.rotate(-0.11 + 0.08 * Math.sin(phase));
+    ctx.globalAlpha = opacity * Math.min(1, (1 - u) * 13, u * 15);
+    ctx.beginPath();
+    ctx.moveTo(-r, 0);
+    ctx.bezierCurveTo(-r, r * 0.33, r, r * 0.33, r, 0);
+    ctx.quadraticCurveTo(r * 0.72, 22 + r * 0.2, -r * 0.78, 14);
+    ctx.closePath();
+    ctx.fillStyle = (i + Math.floor(t * 4)) % 2 ? '#168cadb0' : '#39dabe99';
+    ctx.fill();
+    ctx.strokeStyle = '#83ffe1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.24, 0, 0, Math.PI);
+    ctx.stroke();
+    // Clip the rotating glint to the front half of each band.
+    const a = (phase + Math.PI * 4) % Math.PI;
+    ctx.strokeStyle = '#ecffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, r, r * 0.24, 0, Math.max(0, a - 0.75), Math.min(Math.PI, a + 0.35));
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (let i = 0; i < 36; i++) {
+    const u = (i * 0.618 + t * (0.85 + i % 4 * 0.17)) % 1;
+    const a = t * 12 + i * 2.4;
+    const r = radius(u) + 8 + i % 6 * 4;
+    const x = bend(u) + r * Math.cos(a);
+    const y = -150 * u + r * 0.2 * Math.sin(a);
+    ctx.globalAlpha = opacity * Math.min(1, (1 - u) * 6);
+    ctx.fillStyle = i % 3 ? '#d4fff9' : '#a5ed71';
+    ctx.fillRect(Math.round(x), Math.round(y), i % 3 ? 2 : 5, 2);
+  }
+  ctx.restore();
+}
+
 export function drawHazardsUnder(game, ctx) {
   const r = game.run;
   for (const hz of r.hazards) {
     if (hz.delay && hz.delay > 0) continue;
     if (hz.type === 'blackhole') {
       drawBlackHole(ctx, game.sprites, hz);
+    } else if (hz.type === 'tornado') {
+      drawTornado(ctx, hz);
     } else if (hz.type === 'meteor') {
       drawMeteorTrail(ctx, hz);
     } else if (hz.type === 'firepatch') {
@@ -504,6 +597,68 @@ export function drawHazardsUnder(game, ctx) {
       ctx.fillRect(hz.x - 24, hz.y, 48, 8);
     }
   }
+}
+
+function drawBossFog(game, ctx, hz) {
+  const boss = game.run.boss;
+  if (!boss) return;
+  const t = hz.duration - hz.life;
+  const phase = t % 1.5;
+  // A clear reading window every cycle, then a short fade into dense fog.
+  const density = Math.max(0, Math.min(1, (phase - 0.4) / 0.15, (1.5 - phase) / 0.15));
+  const fade = Math.min(1, hz.life * 4);
+  const w = game.w, h = game.groundY;
+  const wave = t * 2.2 + hz.phase;
+  const width = Math.min(260, w * 0.57);
+  // Keep the roaming bank out of the boss's telegraph and reading window.
+  const driftY = h * (hz.altitude + 0.13 * Math.cos(wave * 0.7));
+  const below = boss.y < h * 0.55;
+  const bankY = below ? Math.max(boss.y + 132, driftY) : Math.min(boss.y - 136, driftY);
+  const bankFade = Math.min(1, Math.abs(boss.y - h * 0.55) / 28);
+  drawShadowCloud(ctx, w / 2 + (w - width) * 0.5 * Math.sin(wave),
+    bankY, width, 92, t, fade * bankFade * (0.32 + 0.65 * density));
+
+  const span = boss.combo.length * 30 + 30;
+  drawShadowCloud(ctx, boss.x, boss.y + 44, span, 52, t, fade * (0.12 + 0.88 * density));
+  // A violet glint marks the current slot without disclosing its stroke.
+  const x = boss.x + (boss.comboIdx - (boss.combo.length - 1) / 2) * 30;
+  ctx.save();
+  ctx.globalAlpha = density * fade;
+  ctx.translate(x, boss.y + 44);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#b77aff'; ctx.fillRect(-6, -6, 12, 12);
+  ctx.fillStyle = '#fff1ff'; ctx.fillRect(-3, -3, 6, 6);
+  ctx.restore();
+}
+
+function drawShadowCloud(ctx, x, y, width, height, t, opacity) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = opacity;
+  const ink = ctx.createLinearGradient(0, -height * 0.65, 0, height * 0.65);
+  ink.addColorStop(0, '#834cb1');
+  ink.addColorStop(0.35, '#301750');
+  ink.addColorStop(0.65, '#150e2c');
+  ink.addColorStop(1, '#583479');
+  ctx.fillStyle = ink;
+  ctx.beginPath();
+  ctx.roundRect(-width / 2, -height * 0.36, width, height * 0.72, height * 0.34);
+  for (let i = 0; i < 9; i++) {
+    const cx = (i - 4) * width / 10;
+    const cy = Math.sin(t * 3 + i * 2) * height * 0.09;
+    const ry = height * (0.48 + 0.09 * Math.cos(t * 2 + i * 4));
+    const rx = width * 0.105;
+    ctx.moveTo(cx + rx, cy);
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.fillStyle = '#c898ff';
+  for (let i = 0; i < 14; i++) {
+    const p = (i * 0.618 + t * 0.31) % 1;
+    ctx.globalAlpha = opacity * Math.sin(p * Math.PI);
+    ctx.fillRect((p - 0.5) * width, (i % 2 ? 1 : -1) * height * (0.38 + 0.18 * Math.sin(i + t)), 3, 2);
+  }
+  ctx.restore();
 }
 
 export function drawHazardsOver(game, ctx) {
@@ -516,11 +671,8 @@ export function drawHazardsOver(game, ctx) {
       drawMeteor(game, ctx, hz);
     } else if (hz.type === 'fireball') {
       ctx.fillStyle = '#ff5252'; ctx.beginPath(); ctx.arc(hz.x, hz.y, 6, 0, Math.PI * 2); ctx.fill();
-    } else if (hz.type === 'tornado') {
-      ctx.strokeStyle = '#a5f3fc'; ctx.lineWidth = 3;
-      for (let k = 0; k < 4; k++) {
-        ctx.beginPath(); ctx.ellipse(hz.x, hz.y + k * 14, 52 - k * 9, 8, 0, 0, Math.PI * 2); ctx.stroke();
-      }
+    } else if (hz.bossFog) {
+      drawBossFog(game, ctx, hz);
     } else if (hz.type === 'fog') {
       ctx.fillStyle = 'rgba(20, 14, 38, 0.88)';
       ctx.beginPath(); ctx.roundRect(hz.x, hz.y, hz.w, hz.h, 24); ctx.fill();

@@ -4,6 +4,7 @@ import {
 } from './config.js';
 import { drawGesturePreview } from './gestures.js';
 import { getSpellManaCost, getSpellCooldown } from './spells.js';
+import { loadPurifier, drawPurifier } from './purifier.js';
 
 const CARD_MAP = Object.fromEntries(CARDS.map((c) => [c.id, c]));
 const KANJI_MAP = Object.fromEntries(RAGE_KANJI.map((k) => [k.id, k]));
@@ -29,7 +30,7 @@ const BALLOON_INFO = [
 ];
 
 const BOSS_SKILL_DESC = {
-  fog: 'Thả đám mây tối che một phần màn hình trong 4.5 giây (dùng Lốc Xoáy, Vương Khố Quang Tiễn hoặc đánh trúng Boss để thổi tan).',
+  fog: 'Trong 6 giây, mây bám theo chuỗi ký hiệu của Boss và quét qua bóng. Cứ 1,5 giây mây lại hé ra. Ghi nhớ chuỗi để đánh trúng Boss hoặc dùng Lốc Xoáy hay Vương Khố Quang Tiễn để xua mây.',
   summon: 'Triệu hồi thêm Lính thường hoặc Lính Tinh Anh mang kỹ năng xuống yểm trợ.',
   gravity: 'Tạo bão trọng lực tím khiến toàn bộ kẻ địch rơi nhanh gần gấp đôi trong 2.8 giây.',
   trap_rain: 'Thả 2 quả bóng Bẫy Đầu Lâu (L) trôi lơ lửng gây nhiễu giữa màn hình.',
@@ -266,6 +267,28 @@ function renderRelicsTab(game, body) {
 
 function renderEnemiesTab(game, body) {
   body.innerHTML = `
+    <div class="codex-sec">Bài Trừ Dị Giáo · MK-I</div>
+    <article class="choice-card" style="border-color:#a4d85a;background:#131e28">
+      <div class="codex-spell-row" style="display:flex">
+        <canvas id="purifier-portrait" width="88" height="104" aria-label="Kỵ Sĩ Thanh Trừng"></canvas>
+        <div class="codex-spell-info">
+          <div class="choice-top">Kỵ Sĩ Thanh Trừng</div>
+          <div class="choice-desc">Wave 4, 9, 14… và wave Tinh Anh từ 4. Không đi cùng boss.</div>
+          <div style="color:#ffda87;font-size:12px">+150 điểm · +35 vàng</div>
+        </div>
+      </div>
+      <div style="line-height:1.55;font-size:13px;color:#e4edf7">
+        <b style="color:#c4ff79">Vai súng V → —</b> · Mất súng, kỵ sĩ húc khiên. Vẽ <b>&lt;</b> để chặn.<br>
+        <b style="color:#c4ff79">Vai khiên ∧ → |</b> · Mất khiên, súng bắn nhanh hơn. Vẽ <b>&gt;</b> khi thấy laser.<br>
+        <b style="color:#ffcf83">Ngực O → Z</b> · Phá cả hai vai rồi đánh động cơ trước khi kỵ sĩ lao vào thành. Giao Kèo Bóng Tối đổi hai nét thành V → —.
+      </div>
+      <details style="font-size:13px;line-height:1.5;margin-top:6px">
+        <summary style="color:#90edff;cursor:pointer">Phản đạn và kháng phép</summary>
+        Bắt đầu vẽ &gt; sau khi laser xuất hiện. Thả trong 0,25 giây cuối để phá một lớp súng và nhận 25 Nộ.
+        Vẽ &lt; để hạ trường khiên. Khi mất vai khiên, kỵ sĩ có thể bị Blizzard và Tornado khống chế.
+        Chỉ nét vẽ và tuyệt kỹ Nộ xuyên được lõi ngực.
+      </details>
+    </article>
     <div class="codex-sec">🎈 Các loại Bóng & Vật phẩm</div>
     <div class="choice-list" id="codex-balloons"></div>
 
@@ -279,6 +302,10 @@ function renderEnemiesTab(game, body) {
     <div class="choice-list" id="codex-bosses"></div>
   `;
 
+  const portrait = body.querySelector('#purifier-portrait');
+  loadPurifier().then(rig => {
+    if (portrait.isConnected) drawPurifier(portrait.getContext('2d'), rig, 'idle', .5, 44, 52, 98);
+  }).catch(() => { portrait.hidden = true; });
   const bList = document.getElementById('codex-balloons');
   BALLOON_INFO.forEach((it) => {
     const card = document.createElement('div');

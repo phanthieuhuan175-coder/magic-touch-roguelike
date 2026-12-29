@@ -32,6 +32,44 @@ export class SoundEngine {
     osc.stop(t + dur);
   }
 
+  // Short, layered cues. No looping source survives a pause or a wave change.
+  purifier(event) {
+    switch (event) {
+      case 'portal':
+        this.tone(88, .48, 'triangle', .12, 440);
+        this.tone(1380, .32, 'sine', .042, 345);
+        break;
+      case 'shield':
+      case 'bash':
+        this.tone(370, .31, 'sine', .09, 740);
+        this.tone(555, .26, 'triangle', .06, 1110);
+        if (event === 'bash') this.tone(82, .5, 'sawtooth', .045, 185);
+        break;
+      case 'aim':
+        this.tone(230, .55, 'triangle', .085, 920);
+        break;
+      case 'shot':
+        this.tone(1180, .21, 'sawtooth', .055, 75);
+        this.tone(185, .28, 'triangle', .14, 45);
+        break;
+      case 'dash':
+        this.tone(65, .58, 'sawtooth', .048, 230);
+        this.tone(130, .45, 'triangle', .105, 460);
+        break;
+      case 'reflect':
+        this.tone(880, .32, 'sine', .09, 1320);
+        this.tone(1320, .22, 'triangle', .07, 1760);
+        break;
+      case 'break':
+        this.tone(510, .14, 'square', .036, 95);
+        break;
+      case 'collapse':
+        this.tone(720, .45, 'triangle', .085, 48);
+        this.tone(98, .52, 'sawtooth', .05, 32);
+        break;
+    }
+  }
+
   pop(combo = 0) {
     const freq = PENTATONIC[Math.min(combo, PENTATONIC.length - 1)];
     this.tone(freq, 0.09, 'triangle', 0.12, freq * 1.6);

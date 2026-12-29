@@ -4,6 +4,7 @@ import {
 } from './config.js';
 import { GestureRecognizer, KanjiRecognizer } from './gestures.js';
 import { SpriteBank } from './sprites.js';
+import { CharacterAnimation } from './animation.js';
 import { SoundEngine } from './audio.js';
 import { VFXSystem } from './vfx.js';
 import { tryCastSpell, executeSpell, updateHazards, drawHazardsUnder, drawHazardsOver } from './spells.js';
@@ -12,10 +13,13 @@ import {
   drawEnemy, drawBoss, pickRandomSym
 } from './enemies.js';
 import {
-  triggerUltimate, updateUltimates, drawUltimatesUnder, drawUltimatesOver,
+  triggerUltimate, updateUltimates, drawUltimatesUnder, drawUltimatesOver, drawShrineSky,
   handleJhinPointerDown, handleJhinPointerMove, handleJhinPointerUp
 } from './ultimates.js';
 import { UIController } from './ui.js';
+import { loadPurifier } from './purifier.js';
+import { spawnPurifier, drawWavePurifier } from './purifier_wave.js';
+import { coreSpecs, readCoreStroke } from './purifier_cores.js';
 
 const SAVE_META_KEY = 'mt_meta_v1';
 const SAVE_RUN_KEY = 'mt_run_v1';
@@ -32,6 +36,9 @@ class ArcaneTouchGame {
     this.recognizer = new GestureRecognizer();
     this.kanjiRecognizer = new KanjiRecognizer();
     this.sprites = new SpriteBank();
+    this.animation = new CharacterAnimation(this.sprites);
+    loadPurifier().then(puppet => { this.purifierRig = puppet; })
+      .catch(error => console.warn('Purifier unavailable, using normal spawn', error));
     this.sfx = new SoundEngine();
     this.vfx = new VFXSystem();
     this.ui = new UIController(this);
@@ -215,7 +222,9 @@ class ArcaneTouchGame {
 
   setupWave(num) {
     const r = this.run;
+    this.animation.reset();
     r.wave = num;
+    r.purifier = null;
     r.enemies = []; r.falling = []; r.hazards = []; r.ultimates = []; r.boss = null;
     r.waveSpawned = 0; r.waveClearDelay = 0; r.spawnTimer = 0.6;
     r.timers.bossGravity = 0; r.timers.spellLock = 0;
@@ -432,6 +441,7 @@ class ArcaneTouchGame {
       this.canvas.setPointerCapture(e.pointerId);
       this.drawing = true;
       this.drawStart = performance.now();
+      this.purifierSequence = r.purifier?.sequence;
       this.drawSlowTimer = 0.6;
       this.stroke = [pos];
     });
@@ -531,10 +541,11 @@ class ArcaneTouchGame {
     if (this.settings.cheats.freeCastAll) SPELLS.forEach((s) => allowed.add(s.id));
     else r.equippedSpells.forEach((id) => allowed.add(id));
 
-    const res = this.recognizer.recognize(pts, allowed);
-    if (!res) { this.onDrawMiss(); return; }
-
-    const id = res.id;
+    let id = this.recognizer.recognize(pts, allowed)?.id;
+    if (!SPELL_MAP[id] && id !== TRAP_SYMBOL.id && r.purifier?.cores.symbol(coreSpecs[1]) === 'O') {
+      id = readCoreStroke(this.recognizer, pts, allowed);
+    }
+    if (!id) { this.onDrawMiss(); return; }
     this.castAnim = 0.32;
 
     if (SPELL_MAP[id]) {
@@ -571,7 +582,7 @@ class ArcaneTouchGame {
       return;
     }
 
-    let hitSomething = false;
+    let hitSomething = r.purifier?.drawHit(this, id, this.purifierSequence) || false;
     if (r.boss && (r.boss.combo[r.boss.comboIdx] === id || r.boss.petrified > 0)) {
       hitSomething = true;
       r.boss.comboIdx++;
@@ -665,7 +676,7 @@ class ArcaneTouchGame {
     const targets = [];
 
     for (const en of r.enemies) {
-      if (en.frog > 0) continue;
+      if (en.frog) continue;
       for (let i = en.balloons.length - 1; i >= 0; i--) {
         const b = en.balloons[i];
         if (b.type !== 'trap' && this.effectiveSymbol(b) === symId) targets.push({ en, idx: i });
@@ -700,6 +711,7 @@ class ArcaneTouchGame {
 
     const bx = en.x + b.ox, by = en.y + b.oy;
     b.hp -= dmg;
+    this.animation.hit(en);
     if (b.hp > 0) {
       this.sfx.pop(0);
       this.vfx.burst(bx, by, '#93e5ff', 6, 80);
@@ -728,7 +740,10 @@ class ArcaneTouchGame {
       this.addRage(BALANCE.ragePopBase * comboMult * frenzyMult);
     }
 
-    if (r.timers.midas > 0) this.addGold(3 * (r.timers.unicorn > 0 && en.y < this.groundY * 0.62 ? 2 : 1), bx, by);
+    if (r.timers.midas > 0) {
+      this.addGold(3 * (r.timers.unicorn > 0 && en.y < this.groundY * 0.62 ? 2 : 1), bx, by);
+      this.vfx.ring(bx, by, 24, '#ffda52', 0.24);
+    }
 
     if (this.hasRelic('soul_ring')) {
       r.soulCount++;
@@ -786,6 +801,8 @@ class ArcaneTouchGame {
   }
 
   dropEnemy(en, fromSpell = false) {
+    // Polymorph handles removal and scoring at the top edge.
+    if (en.frog) return;
     const r = this.run;
     const idx = r.enemies.indexOf(en);
     if (idx === -1) return;
@@ -820,10 +837,14 @@ class ArcaneTouchGame {
     const extra = fromSpell && this.hasRelic('dragon_scale') ? 5 : 0;
     this.addGold((en.kind === 'elite' ? 20 : 6) * mult + extra);
     r.score += (en.kind === 'elite' ? 75 : 25) * mult;
-    r.falling.push({ x: en.x, y: en.y, vy: 20, rot: 0, kind: en.kind });
+    const falling = { x: en.x, y: en.y, vy: 20, rot: 0, kind: en.kind };
+    this.animation.fall(en, falling);
+    r.falling.push(falling);
   }
 
   explodeRadius(cx, cy, radius, source = 'chain') {
+    const p = this.run.purifier;
+    if (source === 'spell' && p?.active && Math.hypot(p.x - cx, p.y - cy) <= radius) p.magic(this);
     for (const en of [...this.run.enemies]) {
       if (Math.hypot(en.x - cx, en.y - cy) <= radius && en.balloons.length) {
         const i = en.balloons.findIndex((b) => b.type !== 'trap');
@@ -839,7 +860,7 @@ class ArcaneTouchGame {
     }
   }
 
-  chainPopNearest(ox, oy, count, color, onlyFrozen = false, preferLowest = false, dmg = 1) {
+  chainPopNearest(ox, oy, count, color, onlyFrozen = false, preferLowest = false, dmg = 1, gunHat = false) {
     let lx = ox, ly = oy;
     for (let k = 0; k < count; k++) {
       let best = null, bestMetric = Infinity;
@@ -850,9 +871,22 @@ class ArcaneTouchGame {
         const m = preferLowest ? -en.y : Math.hypot(en.x - lx, en.y - ly);
         if (m < bestMetric) { bestMetric = m; best = { en, bIdx }; }
       }
-      if (!best) break;
+      if (!best) {
+        const p = this.run.purifier;
+        if (gunHat && p?.active && p.magicDelay <= 0) {
+          this.vfx.fireGunHat(lx, ly, p.x, p.y, color);
+          p.magic(this);
+        }
+        break;
+      }
       const tx = best.en.x, ty = best.en.y;
-      this.vfx.beam(lx, ly, tx, ty, color, true, 0.25);
+      if (gunHat) {
+        const b = best.en.balloons[best.bIdx];
+        const lift = best.en.kind === 'knight' || best.en.kind === 'elite' ? -44 : -30;
+        this.vfx.fireGunHat(lx, ly, tx + b.ox, ty + (b.oy || lift), color);
+      } else {
+        this.vfx.beam(lx, ly, tx, ty, color, true, 0.25);
+      }
       this.damageBalloon(best.en, best.bIdx, dmg, 'chain');
       lx = tx; ly = ty;
     }
@@ -930,10 +964,12 @@ class ArcaneTouchGame {
     }
 
     const dt = rawDt * (this.settings.cheats.timeScale || 1) * drawScale;
+    this.animation.update(dt, r);
     this.vfx.update(rawDt);
 
     for (const k of Object.keys(r.cooldowns)) r.cooldowns[k] = Math.max(0, r.cooldowns[k] - rawDt);
     for (const k of Object.keys(r.timers)) if (r.timers[k] > 0) r.timers[k] = Math.max(0, r.timers[k] - dt);
+    this.vfx.updateHourglass(r.timers, dt);
     if (r.brokenHourglassCd > 0) r.brokenHourglassCd = Math.max(0, r.brokenHourglassCd - rawDt);
 
     if (this.hasRelic('mana_stone')) r.mana = Math.min(100, r.mana + 3 * dt);
@@ -955,23 +991,28 @@ class ArcaneTouchGame {
       r.timers.gunhatShot -= dt;
       if (r.timers.gunhatShot <= 0) {
         r.timers.gunhatShot = 0.35;
-        this.chainPopNearest(this.w / 2, this.groundY - 52, 1, '#ab87ff', false, true);
+        this.chainPopNearest(this.w / 2, this.groundY - 80, 1, '#ab87ff', false, true, 1, true);
       }
     }
 
     if (!r.boss && r.waveSpawned < r.waveQuota) {
       r.spawnTimer -= dt;
       if (r.spawnTimer <= 0) {
-        spawnEnemy(this);
+        const knightSpawned = spawnPurifier(this);
+        if (!knightSpawned) spawnEnemy(this);
         r.waveSpawned++;
         r.spawnTimer = Math.max(0.55, 1.85 - r.wave * 0.09) * (0.75 + Math.random() * 0.5);
+        if (knightSpawned && r.wave === 4) r.spawnTimer += .8;
       }
     }
 
     updateBoss(this, dt);
     updateEnemies(this, dt);
+    if (this.state !== 'PLAYING') return;
     updateHazards(this, dt);
     updateUltimates(this, rawDt);
+    r.purifier?.step(this, dt);
+    if (this.state !== 'PLAYING') return;
 
     const emberLv = this.cardCount('ember_fall');
     const impactLv = this.cardCount('heavy_impact');
@@ -979,6 +1020,8 @@ class ArcaneTouchGame {
       const f = r.falling[i];
       f.vy += 560 * dt; f.y += f.vy * dt; f.rot += 9 * dt;
       if (f.y >= this.groundY) {
+        this.animation.breakPart(f, 'leftWing', -86, -116);
+        this.animation.breakPart(f, 'rightWing', 86, -116);
         r.falling.splice(i, 1);
         this.vfx.burst(f.x, this.groundY, '#94a3b8', 8, 80);
         if (emberLv > 0) {
@@ -990,7 +1033,7 @@ class ArcaneTouchGame {
       }
     }
 
-    if (!r.boss && r.waveSpawned >= r.waveQuota && r.enemies.length === 0 && r.falling.length === 0) {
+    if (!r.boss && !r.purifier && r.waveSpawned >= r.waveQuota && r.enemies.length === 0 && r.falling.length === 0) {
       r.waveClearDelay += rawDt;
       if (r.waveClearDelay >= 0.65) this.onWaveCleared();
     }
@@ -1090,14 +1133,13 @@ class ArcaneTouchGame {
       this.vfx.drawSky(ctx, w, h, this.groundY, r ? r.wave : 1, Boolean(r?.boss), this.time);
     }
 
+    const shrine = r?.ultimates.find(u => u.type === 'ult_shrine');
+    if (shrine) drawShrineSky(ctx, w, this.groundY, shrine.life);
     if (r?.timers.blizzard > 0) this.vfx.drawBlizzard(ctx, w, this.groundY, r.timers.blizzard);
-
-    if (r?.timers.unicorn > 0) {
-      const y = this.groundY * 0.62;
-      ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93'].forEach((c, i) => {
-        ctx.fillStyle = c; ctx.globalAlpha = 0.55; ctx.fillRect(60, y + i * 2, w - 120, 2);
-      });
-      ctx.globalAlpha = 1;
+    if (r?.timers.midas > 0) this.vfx.drawMidas(ctx, w, this.groundY, r.timers.midas);
+    if (r?.timers.slow > 0) this.vfx.drawHourglass(ctx, w, this.groundY, r.timers);
+    if (r?.timers.kaleido > 0 && !r.timers.illusion) {
+      this.vfx.drawKaleidoscope(ctx, w, this.groundY, r.timers.kaleido);
     }
 
     if (r?.timers.bossGravity > 0) {
@@ -1110,6 +1152,12 @@ class ArcaneTouchGame {
     }
 
     this.drawFortressAndWizard(ctx);
+    if (r?.timers.illusion > 0) {
+      this.vfx.drawIllusion(ctx, w, this.groundY, r.timers.illusion);
+    }
+    if (r?.timers.unicorn > 0) {
+      this.vfx.drawUnicorn(ctx, this.sprites, w, this.groundY * 0.62, r.timers.unicorn);
+    }
 
     if (r) {
       if (r.timers.barrier > 0) {
@@ -1120,13 +1168,14 @@ class ArcaneTouchGame {
 
       for (const en of r.enemies) drawEnemy(this, ctx, en);
 
+      this.animation.drawFragments(ctx);
       for (const f of r.falling) {
-        const key = f.kind === 'elite' ? 'elite_knight' : 'knight';
         const fh = f.kind === 'elite' ? BALANCE.eliteH : BALANCE.knightH;
-        this.sprites.draw(ctx, this.sprites.getEntity(key), f.x, f.y, fh, { rot: f.rot });
+        this.animation.drawKnight(ctx, f, fh, true);
       }
 
       if (r.boss) drawBoss(this, ctx, r.boss);
+      if (r.purifier) drawWavePurifier(this, ctx, r.purifier);
       drawHazardsOver(this, ctx);
       drawUltimatesOver(this, ctx);
 
@@ -1160,7 +1209,7 @@ class ArcaneTouchGame {
       ctx.restore();
     }
 
-    if (r?.ultBanner) this.drawUltBanner(ctx, r.ultBanner);
+    if (r?.ultBanner) this.drawUltBanner(ctx, r.ultBanner, Boolean(shrine));
 
     if (r?.timers.stun > 0) {
       ctx.fillStyle = 'rgba(255, 77, 109, 0.22)'; ctx.fillRect(0, 0, w, h);
@@ -1393,13 +1442,24 @@ class ArcaneTouchGame {
     ctx.restore();
   }
 
-  drawUltBanner(ctx, b) {
+  drawUltBanner(ctx, b, compact = false) {
     const alpha = Math.min(1, b.timer * 2.4);
     const w = this.w;
-    const boxY = this.h * 0.25;
+    const boxY = compact ? 48 : this.h * 0.25;
 
     ctx.save();
     ctx.globalAlpha = alpha;
+    if (compact) {
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.strokeStyle = '#21081b';
+      ctx.lineWidth = 4;
+      ctx.strokeText(b.title, w / 2, boxY + 18);
+      ctx.fillStyle = '#ffdc91';
+      ctx.fillText(b.title, w / 2, boxY + 18);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = 'rgba(9, 13, 26, 0.88)';
     ctx.fillRect(22, boxY, w - 44, 58);
     ctx.strokeStyle = b.color;
@@ -1601,8 +1661,7 @@ drawFortressAndWizard(ctx) {
     ctx.restore();
 
     if (this.run?.timers.gunhat > 0) {
-      ctx.strokeStyle = '#ab87ff'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(w / 2, gy - 54, 18 + Math.sin(this.time * 14) * 3, 0, Math.PI * 2); ctx.stroke();
+      this.vfx.drawGunHat(ctx, w / 2, gy - 80, this.run.timers.gunhat);
     }
   }
 }
