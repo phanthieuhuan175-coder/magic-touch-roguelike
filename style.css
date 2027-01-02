@@ -719,3 +719,11 @@ html, body {
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
+
+.legacy-head {text-align:center;color:#ffdf9d;font-size:12px;line-height:1.55;margin-bottom:12px}
+.legacy-head h3 {font-size:18px;letter-spacing:1px;margin:3px 0}
+.legacy-head small {letter-spacing:3px}
+.choice-card.legacy-card {display:grid;grid-template-columns:54px 1fr;align-items:center;gap:10px;padding:9px;border-color:var(--legacy);background:linear-gradient(115deg,#281d36,#10152a);color:var(--legacy);font-size:13px}
+.legacy-card canvas {width:54px;height:54px}
+.legacy-card .choice-desc {margin-top:4px;color:#e1e0f0}
+.legacy-card:hover,.legacy-card:focus-visible {box-shadow:inset 0 0 12px #ffe69744}

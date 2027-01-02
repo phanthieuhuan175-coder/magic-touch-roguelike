@@ -102,3 +102,37 @@ bishop.html bật new BishopTrial(true). Sau 3s, ưu tiên Đại Thanh Trừng 
 
 ### MK-III 4G — Chiến trường Tam Vị
 bishop_lab.js và trinity_rig.js dùng chung bộ khớp MK-I/II/III trong trận và xem trước. Choreography lấy giây từ lúc liên kết, giải phóng ở 3s hoặc chuyển sang phản ứng gián đoạn ngay khi bị phá. Rung nhẹ khi Đại Thanh Trừng phát nổ, tắt rung theo prefers-reduced-motion. Chạm drone theo tọa độ khớp trên canvas. Mất cả hai khóa Bản Án đến hết trận, không vô hiệu hóa Đại Thanh Trừng. Chỉ thay đổi sân thử bishop.html, không thêm đội hình vào chiến dịch.
+
+### MK-III 4H — Chiến dịch
+js/bishop_wave.js dùng BishopTrial và bộ khớp thật trong game chính. Wave 20 có MK-III và hai lính thường, 23 có I + III, 26 có II + III. Đủ bộ ba ở wave 30 và mỗi 5 wave sau đó, thêm wave Elite 38, 43, 48... Đội hình đánh trước boss. Wave thường trừ số thành viên khỏi hạn ngạch. Nếu sau 5s vẫn thiếu bộ khớp cần thiết, tiếp tục wave thường hoặc gọi boss. Wave boss dùng hạn ngạch 0 vì boss tự gọi viện binh.
+Máu thành, mana, Barrier và phép trang bị lấy từ ván hiện tại. Chạm drone hoặc ấn, vẽ > rồi < phá Đại Thanh Trừng. Giữ lưu đầu wave, tải lại sẽ khởi tạo lại cuộc gặp. Thưởng cơ bản 150 điểm và 30 vàng mỗi thành viên, cộng 200 điểm và 40 vàng nếu đủ bộ ba. Kiểm thử tại tests/bishop_wave.test.mjs.
+
+### 4I — Trình diễn Tam Vị
+js/trinity_scene.js dựng cổng và hiệu ứng vào trận theo thời gian thực. Đủ ba thành viên mất 2,79 giây, chạm canvas để bỏ qua hoặc bật giảm chuyển động để còn 0,8 giây. Trong cảnh mở đầu dừng đồng hồ chiến đấu và không tiêu mana. Wave 20 báo trước Phán quyết đầu tiên 3,6s. Khi Đại Thanh Trừng tụ lực, bầu trời chuyển tím vàng. MK-I và MK-II dùng bộ khớp rơi, MK-III giữ Di ngôn. Banner kết quả lấy đúng điểm và vàng đã cộng. Kết thúc cảnh thắng sau ít nhất 1,45 giây và đợi Di ngôn kết thúc.
+
+### Giai đoạn 5 — Tổng Chỉ Huy MK-IV
+Ảnh gốc RGBA 1254 × 1254 tại assets/enemies/inquisitor/commander/reference/commander_mk4.png. commander.html là sân thử riêng dùng js/commander.js và js/commander_lab.js. Ba giai đoạn Quân Lệnh, Song Kiếm và Phán Quyết Tối Thượng. Hình mẫu nguyên khối, hiệu ứng Canvas, chưa có bộ khớp hoặc lịch xuất hiện trong chiến dịch.
+
+### 5B — Bộ khớp Tổng Chỉ Huy
+commander.html dùng js/commander_rig.js và atlas tại assets/enemies/inquisitor/commander/parts. 27 lớp theo đa giác js/commander_parts.js, thêm root, tip và visor. Hai bàn tay dùng chung grip gắn vào sword. Nút Bộ khớp cho phép xem ba pha, bật đường nối và kiểm tra tư thế nghỉ. So sánh Canvas Edge ở 1254 × 1254 cho 0 pixel lệch trong tư thế nghỉ. Chưa thêm vào chiến dịch.
+
+### MK-IV 5C — Chuyển động chiến đấu
+Sân thử commander.html có menu Hoạt ảnh chọn 6 động tác. commander_rig.js tính góc khuỷu hai bên từ vị trí chuôi. swordMotion dùng thời gian tính từ va chạm, lấy đà từ -1,45s, tăng tốc từ -0,32s và ghìm tới +1s. Hai tay dùng chung cụm grip, Song Kiếm là hai lưỡi năng lượng. Không thay đổi sát thương hoặc lịch wave.
+
+### 5D — Seraphim Protocol
+commander.html dùng Seraphim kế thừa Commander. Mỗi cánh có 2 điểm bền. Chạm các lõi theo tọa độ khớp, cánh đỏ laser, lam chắn một nét đúng, tím phóng kiếm. Khi mất hết 6 cánh thì ngắt chiêu, mất hỗ trợ, chuyển Cuồng Nộ. Chém đầu sau 3,6s, chu kỳ tiếp 2,8s, gây 2 sát thương, vẽ > trong giây cuối để đỡ. Nút Thử cuồng nộ bắt đầu trận thử mới. Chỉ tích hợp sân thử MK-IV.
+
+### 5E — Trái Tim Hoàng Đế
+Imperial trong commander.js nạp 25% từ nét phá giáp, kể cả khi không trang bị phép chiến dịch. Quá tải 1,8s cho phép chạm lõi một lần gây 2 sát thương. Sau đòn đánh mở 1,15s cho 1 sát thương. reactor.js dùng khớp thật, bỏ cánh đã vỡ và chạy cảnh tử trận 4,9s. Xem trước dùng mẫu riêng đủ cánh và giữ trận đang chơi tạm dừng.
+
+### MK-IV 5F — Imperial Arsenal
+Emperor kế thừa Imperial trong js/commander.js. js/arsenal.js vẽ sáu chiêu. Sân thử commander.html cho phép bắt đầu trận mới với chiêu đã chọn. Cảnh báo ưu tiên chuỗi phản đòn. Chiêu cuối cho 3s vẽ > < > và gây 1–3 sát thương theo số cánh và nhiệt lõi. Xiềng Xích khóa thao tác bắt đầu ở hai mép trong 2,5s. Chưa tích hợp vào chiến dịch.
+
+### MK-IV 5G — Imperial Dominion
+Dominion kế thừa Emperor trong js/commander.js. Đổi độ khó ở commander.html bắt đầu trận mới. AI chấm điểm chiêu theo 6/12/18 lần vẽ gần nhất, phản đòn, cánh và lõi. Hai giai đoạn đầu có lệnh MK-I (công/thủ), MK-II (tăng tốc/xiềng), MK-III (sửa giáp tối đa hai lần). Chạm thuộc cấp để vô hiệu hóa đến hết trận. Xiềng trúng có thể nối Mưa nếu đủ cánh. Trí nhớ chỉ tồn tại trong trận. Chưa đưa vào chiến dịch.
+
+### MK-IV 5H — Imperial Coronation
+Trong chiến dịch, wave 40 (Kỳ cựu) và mỗi 10 wave sau (Hoàng đế) thay cả Tam Vị và boss thường bằng Coronation trong js/coronation.js. Nếu thiếu bộ khớp sau 3 giây, gọi boss thường. Chạm bỏ qua lễ 6,4 giây, giảm chuyển động còn 1,4 giây. js/commander_view.js dùng chung cho commander.html và chiến dịch. Trận dùng HP thành, Barrier, phép và Nộ. Sau tử trận cộng 1200 điểm, 200 vàng cơ bản và tiếp tục quy trình thưởng boss. Save giữ mốc đầu wave. Kiểm thử bằng node --test tests/*.test.mjs.
+
+### MK-IV 5I — Imperial Legacy
+js/legacy.js và js/legacy_fx.js quản lý 4 Di Sản riêng, không nằm trong RELICS của cửa hàng. Chỉ sau tử trận thật của MK-IV mới chọn một món chưa có thay lượt cổ vật thường, sau đó vẫn chọn thẻ. Đủ bộ thì trả về lượt thường. Mã cổ vật lưu trong run.relics, resetLegacy đặt lại số nét lõi, lượt chặn và hiệu ứng mỗi wave. Vương Miện cộng 5 Mana và 4 Nộ ở 1–2 HP, Đại Kiếm kích hoạt mỗi mốc 8 combo, Lông Vũ chặn một đòn mỗi wave, Trái Tim nổ mỗi 10 nét trúng. Hồ sơ meta.imperialHonors lưu 4 thành tựu trong ván không cheat. Xem Bí Kíp > Cổ vật. Cache v36.

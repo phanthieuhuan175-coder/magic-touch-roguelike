@@ -1,0 +1,21 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MK-IV · Arcane Touch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090812;color:#fff1cf;font:14px system-ui;text-align:center}
+main{margin:auto;width:min(96vw,440px)}header{color:#ffc66d;font-size:11px;letter-spacing:3px;padding:4px 0 1px}
+h1{font-size:22px;margin:0 0 10px}canvas{width:min(100%,51dvh);display:block;margin:auto;touch-action:none;border:1px solid #634238;border-radius:12px}
+p{margin:9px auto;min-height:38px;color:#e4d7da}button{font: bold 14px system-ui;border:1px solid #986337;background:#291b26;color:#ffd88f;padding:10px 6px;border-radius:7px;margin:2px}
+#play{background:#ffca74;color:#271314}button:disabled{opacity:.5}
+select{background:#221831;color:#ffe2ac;padding:7px;border-radius:6px}#tools select{padding:2px}</style>
+<main><header>IMPERIAL DOMINION　<select id="rank" title="Đổi độ khó sẽ bắt đầu trận mới" aria-label="Độ khó"><option value="recruit">Tân binh</option><option value="veteran" selected>Kỳ cựu</option><option value="sovereign">Hoàng đế</option></select></header><h1>Tổng Chỉ Huy Bài Trừ Dị Giáo</h1>
+<canvas width="720" height="940"></canvas>
+<div id="tools" hidden><label><input type="checkbox" id="bones">Khớp</label> <label><input type="checkbox" id="rest">Tư thế nghỉ</label> <select id="action"><option value="slash">Chém</option><option value="entry">Giáng thế</option><option value="guard">Thủ</option><option value="split">Song kiếm</option><option value="release">Bung giáp</option><option value="final">Phán quyết</option></select><select id="phase"><option value="1">Quân Lệnh</option><option value="2">Song Kiếm</option><option value="3">Phán Quyết</option></select></div><p id="hint">Đang tải đội hình…</p>
+<button id="play" disabled>Bắt đầu</button><button id="view" disabled>Hoạt ảnh</button><button id="rage" disabled>Thử cuồng nộ</button><button id="reset" disabled>Đấu lại</button><br><button id="death" disabled>Xem quá tải và tử trận</button><br><select id="skill"></select> <button id="trial" disabled>Thử chiêu</button></main>
+<script type="module" src="./js/commander_lab.js"></script></html>
+
+
+
+
+
+
+

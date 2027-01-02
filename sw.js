@@ -1,9 +1,13 @@
-const CACHE_NAME = 'arcane-touch-v33';
+const CACHE_NAME = 'arcane-touch-v36';
 // MK-II shares the lab rig with the campaign.
 const ASSETS = [
   './',
+  './js/legacy.js','./js/legacy_fx.js','./js/coronation.js','./js/commander.js','./js/commander_rig.js','./js/commander_view.js',
+  './js/seraphim.js','./js/reactor.js','./js/arsenal.js',
+  './assets/enemies/inquisitor/commander/parts/commander_atlas.png',
+  './assets/enemies/inquisitor/commander/parts/commander_rig.json',
   './index.html', './bishop.html', './js/bishop.js', './js/bishop_lab.js', './js/bishop_rig.js', './assets/enemies/inquisitor/bishop/parts/bishop_atlas.png', './assets/enemies/inquisitor/bishop/parts/bishop_rig.json', './assets/enemies/inquisitor/purifier/reference/purifier_mk1_reference.png', './assets/enemies/inquisitor/verdict/reference/verdict_mk2_reference.png',
-  './js/bishop_fx.js', './js/trinity_rig.js', './js/bishop_wave.js',
+  './js/bishop_fx.js', './js/trinity_rig.js', './js/bishop_wave.js', './js/trinity_scene.js',
   './purifier.html', './verdict.html', './js/verdict.js', './js/verdict_lab.js',
   './js/verdict_rig.js', './assets/enemies/inquisitor/verdict/parts/verdict_rig.json', './assets/enemies/inquisitor/verdict/parts/verdict_atlas.png', './js/purifier.js',
   './js/purifier_lab.js',
