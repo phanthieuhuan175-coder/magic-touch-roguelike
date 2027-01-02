@@ -18,7 +18,7 @@ export const cuts = [
  ['body','root',627,627,[0,0,1253,0,1253,1253,0,1253]]
 ];
 
-export function splitVerdict(image) {
+export function splitVerdict(image, masks=cuts) {
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=1254;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -26,7 +26,7 @@ export function splitVerdict(image) {
   const source=ctx.getImageData(0,0,1254,1254);
   const pixels=new Uint32Array(source.data.buffer);
   const pieces=[];
-  for(const [id,parent,x,y,poly] of cuts) {
+  for(const [id,parent,x,y,poly] of masks) {
     ctx.clearRect(0,0,1254,1254);
     ctx.beginPath();
     for(let i=0;i<poly.length;i+=2)ctx.lineTo(poly[i],poly[i+1]);
@@ -47,4 +47,5 @@ export function splitVerdict(image) {
   }
   return pieces;
 }
+
 

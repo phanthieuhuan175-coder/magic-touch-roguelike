@@ -28,6 +28,7 @@ function extendRay(p1, p2, w, h) {
 
 export function triggerUltimate(game, id1, id2) {
   const r = game.run;
+  const court = r.commander ?? r.trinity;
   const rm = r.rageMode;
   const combo = getUltimateCombo(id1, id2);
   const k1 = KANJI_MAP[id1];
@@ -64,7 +65,7 @@ export function triggerUltimate(game, id1, id2) {
   // Area ultimates interrupt the knight on cast. Aimed and delayed attacks
   // resolve below on their own impact frames.
   if (['malevolent_shrine', 'volcano_eruption', 'deep_forest', 'senbonzakura'].includes(combo.id)) {
-    r.trinity?.magic(game, 2, true);
+    court?.magic(game, 2, true);
     r.purifier?.magic(game, 2, true);
     r.verdict?.magic(game, 2, true);
   }
@@ -255,6 +256,7 @@ export function handleJhinPointerMove(game, pos) {
 // Preview and release share the same ray, including quick-tap auto aim.
 function stageAim(game, start, end) {
   const r = game.run;
+  const court = r.commander ?? r.trinity;
   // Chạm nhanh thay vì vuốt -> tự ngắm vào kẻ địch thấp nhất
   let p1 = start;
   let p2 = end;
@@ -265,7 +267,7 @@ function stageAim(game, start, end) {
     }
     p1 = { x: game.w / 2, y: game.groundY - 46 };
     p2 = lowest ? { x: lowest.x, y: lowest.y - 24 } : { x: game.w / 2, y: game.h * 0.35 };
-    if(r.trinity?.active && (!lowest||r.trinity.y>lowest.y)){lowest=r.trinity;p2={x:lowest.x,y:lowest.y};}
+    if(court?.active && (!lowest||court.y>lowest.y)){lowest=court;p2={x:lowest.x,y:lowest.y};}
     if(r.verdict?.active && (!lowest || r.verdict.y>lowest.y)){
       p2={x:r.verdict.x,y:r.verdict.y};
       lowest=r.verdict;
@@ -293,6 +295,7 @@ function stageAim(game, start, end) {
 
 export function handleJhinPointerUp(game, pos) {
   const r = game.run;
+  const court = r.commander ?? r.trinity;
   const js = r?.jhinStage;
   if (!js || !js.aimStart) return false;
 
@@ -337,8 +340,8 @@ export function handleJhinPointerUp(game, pos) {
     }
   }
 
-  if(r.trinity?.active && distToSegment(r.trinity,ray.a,ray.b)<=42){
-    impactPos={x:r.trinity.x,y:r.trinity.y};r.trinity.magic(game,isFourth?2:1,true);
+  if(court?.active && distToSegment(court,ray.a,ray.b)<=42){
+    impactPos={x:court.x,y:court.y};court.magic(game,isFourth?2:1,true);
   }
   if(r.verdict?.active && distToSegment(r.verdict,ray.a,ray.b)<=42){
     impactPos={x:r.verdict.x,y:r.verdict.y};
@@ -394,6 +397,7 @@ export function handleJhinPointerUp(game, pos) {
 // ==================== CẬP NHẬT 10 TUYỆT KỸ MỖI FRAME ====================
 export function updateUltimates(game, dt) {
   const r = game.run;
+  const court = r.commander ?? r.trinity;
   if (!r) return;
 
   if (r.jhinStage) {
@@ -443,7 +447,7 @@ export function updateUltimates(game, dt) {
           game.vfx.burst(u.x, game.groundY - 16, '#fb923c', 38, 235);
           game.explodeRadius(u.x, game.groundY - 24, 175, 'ultimate');
           game.pushAllEnemiesUp(230, '#fde047');
-          r.trinity?.magic(game, 2, true);
+          court?.magic(game, 2, true);
           r.purifier?.magic(game, 2, true);
           r.verdict?.magic(game, 2, true);
           if (r.boss) damageBoss(game, 1);
@@ -693,7 +697,7 @@ export function updateUltimates(game, dt) {
               if (bi !== -1) game.damageBalloon(en, bi, 1, 'ultimate');
             }
           }
-          if(r.trinity?.active&&!u.trinityPunched){u.trinityPunched=true;r.trinity.magic(game,2,true);}
+          if(court?.active&&!u.trinityPunched){u.trinityPunched=true;court.magic(game,2,true);}
           if(r.verdict?.active && !u.verdictPunched){
             u.verdictPunched=true;
             r.verdict.magic(game,2,true);
@@ -716,7 +720,7 @@ export function updateUltimates(game, dt) {
         if (u.fireTimer <= 0 && u.volley < 2) {
           u.fireTimer = 0.52;
           u.volley++;
-          r.trinity?.magic(game, 1, true);
+          court?.magic(game, 1, true);
           r.purifier?.magic(game, 1, true);
           r.verdict?.magic(game, 1, true);
           game.sfx.sniper(u.volley === 2);
@@ -773,7 +777,7 @@ export function updateUltimates(game, dt) {
               game.dropEnemy(en, true);
             }
           }
-          r.trinity?.magic(game, 2, true);
+          court?.magic(game, 2, true);
           r.purifier?.magic(game, 2, true);
           r.verdict?.magic(game, 2, true);
           if (r.boss) damageBoss(game, 2);
@@ -804,7 +808,7 @@ export function updateUltimates(game, dt) {
           for (const en of r.enemies) {
             en.petrified = Math.max(en.petrified || 0, 5.0);
           }
-          r.trinity?.magic(game, 2, true);
+          court?.magic(game, 2, true);
           r.purifier?.magic(game, 2, true);
           r.verdict?.magic(game, 2, true);
           if (r.boss) {
@@ -1386,7 +1390,8 @@ function drawStageSight(game, ctx, stage) {
     }
   }
   const bossHit = boss && distToSegment(boss, ray.a, ray.b) <= 58;
-  const knight = game.run.trinity?.active ? game.run.trinity : game.run.verdict?.active && distToSegment(game.run.verdict,ray.a,ray.b)<=42 ? game.run.verdict : game.run.purifier;
+  const court = game.run.commander ?? game.run.trinity;
+  const knight = court?.active ? court : game.run.verdict?.active && distToSegment(game.run.verdict,ray.a,ray.b)<=42 ? game.run.verdict : game.run.purifier;
   const knightHit = knight?.active && distToSegment(knight, ray.a, ray.b) <= 42;
   const center = bossHit ? boss : knightHit ? knight : pierced[0]?.bp;
   if (center) {

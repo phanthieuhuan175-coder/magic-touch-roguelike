@@ -1,3 +1,4 @@
+import {legacies,honors} from './legacy.js';
 import {
   SPELLS, CARDS, RELICS, ELITE_SKILLS, BOSS_SKILLS, TRAP_SYMBOL,
   RAGE_KANJI, ULTIMATE_COMBOS
@@ -60,7 +61,7 @@ export function openCodexModal(game, initialTab = 'spells') {
         <button class="tab-btn ${activeTab === 'spells' ? 'active' : ''}" data-ctab="spells">Phép (${SPELLS.length})</button>
         <button class="tab-btn ${activeTab === 'ultimates' ? 'active' : ''}" data-ctab="ultimates">Nộ (10)</button>
         <button class="tab-btn ${activeTab === 'cards' ? 'active' : ''}" data-ctab="cards">Thẻ (${CARDS.length})</button>
-        <button class="tab-btn ${activeTab === 'relics' ? 'active' : ''}" data-ctab="relics">Cổ vật (${RELICS.length})</button>
+        <button class="tab-btn ${activeTab === 'relics' ? 'active' : ''}" data-ctab="relics">Cổ vật (${RELICS.length+legacies.length})</button>
         <button class="tab-btn ${activeTab === 'enemies' ? 'active' : ''}" data-ctab="enemies">Địch</button>
       </div>
       <div id="codex-body"></div>
@@ -252,14 +253,18 @@ function renderRelicsTab(game, body) {
   `;
 
   const list = document.getElementById('codex-relic-list');
-  RELICS.forEach((rl) => {
+  const earned=game.meta.imperialHonors||[];
+  list.innerHTML='<div class="codex-sec">Di Sản Hoàng Đế · '+earned.length+'/4 thành tựu</div>'+
+    honors.map(([id,name,goal])=>'<div class="choice-desc">'+(earned.includes(id)?'🏆':'◇')+' <b>'+name+'</b> · '+goal+'</div>').join('')+
+    '<div class="choice-desc">Chỉ hạ MK-IV mới được chọn Di Sản. Ván bật cheat không ghi thành tựu.</div>';
+  [...legacies,...RELICS].forEach((rl) => {
     const owned = game.hasRelic(rl.id);
     const div = document.createElement('div');
     div.className = `choice-card relic ${owned ? 'codex-equipped' : ''}`;
     div.innerHTML = `
       <div class="choice-top">
         <span>${rl.icon} ${rl.name}</span>
-        <span class="choice-tag ${owned ? 'codex-owned' : ''}">${owned ? 'Đang giữ ✓' : 'Cổ vật'}</span>
+        <span class="choice-tag ${owned ? 'codex-owned' : ''}">${owned ? 'Đang giữ ✓' : rl.color?'MK-IV':'Cổ vật'}</span>
       </div>
       <div class="choice-desc">${rl.desc}</div>
     `;

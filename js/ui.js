@@ -1,3 +1,5 @@
+import {legacies,awardHonors} from './legacy.js';
+import {medallion} from './legacy_fx.js';
 import { openCodexModal } from './codex.js';
 import {
   REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, CARDS, RELICS, ENCHANTS, BACKGROUNDS, RAGE_KANJI
@@ -9,7 +11,7 @@ import { getSpellManaCost } from './spells.js';
 const SPELL_MAP = Object.fromEntries(SPELLS.map((s) => [s.id, s]));
 const SYM_MAP = Object.fromEntries([...REGULAR_SYMBOLS, TRAP_SYMBOL].map((s) => [s.id, s]));
 const CARD_MAP = Object.fromEntries(CARDS.map((c) => [c.id, c]));
-const RELIC_MAP = Object.fromEntries(RELICS.map((r) => [r.id, r]));
+const RELIC_MAP = Object.fromEntries([...RELICS,...legacies].map((r) => [r.id, r]));
 const RARITY_LABEL = { common: 'Thường', rare: 'Hiếm', legendary: 'Huyền thoại' };
 
 export class UIController {
@@ -240,6 +242,28 @@ export class UIController {
     rollAndShow();
   }
 
+  openLegacyModal(){
+    const g=this.game,r=g.run;
+    const awards=awardHonors(g);
+    const available=legacies.filter(item=>!g.hasRelic(item.id));
+    if(!available.length)return this.openRelicModal(()=>this.openCardDraft());
+    this.showModal('<div class="legacy-head"><small>◆　MK-IV　◆</small><h3>DI SẢN HOÀNG ĐẾ</h3>'+
+      (awards.length?'🏆 '+awards.join(' · ')+'<br>':'')+'Chọn một cổ vật cho ván này</div><div class="choice-list" id="legacy-list"></div>');
+    const list=document.getElementById('legacy-list');
+    for(const item of available){
+      const button=document.createElement('button');
+      button.className='choice-card legacy-card';
+      button.style.setProperty('--legacy',item.color);
+      button.innerHTML='<canvas width="120" height="120"></canvas><div><strong>'+item.name+'</strong><div class="choice-desc">'+item.desc+'</div></div>';
+      medallion(button.querySelector('canvas'),item);
+      button.onclick=()=>{
+        if(!list.isConnected||g.hasRelic(item.id))return;
+        r.relics.push(item.id);awardHonors(g);g.sfx.spell();this.updateHUD();this.openCardDraft();
+      };
+      list.appendChild(button);
+    }
+  }
+
   openRelicModal(onDone = null) {
     const g = this.game;
     const r = g.run;
@@ -321,7 +345,7 @@ export class UIController {
       `);
       document.getElementById('shop-hp').onclick = () => { if (r.gold >= pHp && r.hp < r.maxHp) { r.gold -= pHp; r.hp++; g.sfx.coin(); renderShop(); } else g.sfx.trap(); };
       document.getElementById('shop-card').onclick = () => { if (r.gold >= pCard) { r.gold -= pCard; g.sfx.coin(); this.openCardDraft(() => renderShop()); } else g.sfx.trap(); };
-      document.getElementById('shop-relic').onclick = () => { if (r.gold >= pRelic && r.relics.length < RELICS.length) { r.gold -= pRelic; g.sfx.coin(); this.openRelicModal(() => renderShop()); } else g.sfx.trap(); };
+      document.getElementById('shop-relic').onclick = () => { if (r.gold >= pRelic && RELICS.some(item=>!r.relics.includes(item.id))) { r.gold -= pRelic; g.sfx.coin(); this.openRelicModal(() => renderShop()); } else g.sfx.trap(); };
       document.getElementById('shop-leave').onclick = () => { nextWaveFn(); g.enterPlaying(); };
     };
     renderShop();
@@ -705,7 +729,8 @@ export class UIController {
     document.getElementById('mana-label').textContent = `MANA: ${Math.floor(r.mana)}/100`;
 
     const rb = document.getElementById('relic-bar');
-    if (rb.childElementCount !== r.relics.length) {
+    if (rb.dataset.items !== r.relics.join(',')) {
+      rb.dataset.items = r.relics.join(',');
       rb.innerHTML = r.relics.map((id) => RELIC_MAP[id] ? `<span class="relic-chip" title="${RELIC_MAP[id].name}">${RELIC_MAP[id].icon}</span>` : '').join('');
     }
 

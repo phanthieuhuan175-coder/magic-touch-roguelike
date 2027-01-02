@@ -1,3 +1,7 @@
+import {resetLegacy,legacyHit,intercept,tickLegacy} from './legacy.js';
+import {drawLegacy} from './legacy_fx.js';
+import {Coronation,imperialWave,drawCoronation} from './coronation.js';
+import {loadCommander} from './commander_rig.js';
 import {
   REGULAR_SYMBOLS, TRAP_SYMBOL, SPELLS, WIZARDS, BALANCE, DEFAULT_SETTINGS, BACKGROUNDS,
   RAGE_KANJI, getUltimateCombo
@@ -20,6 +24,7 @@ import { UIController } from './ui.js';
 import { loadPurifier } from './purifier.js';
 import {loadBishop} from './bishop_rig.js';
 import {BishopWave,formationFor,drawBishopWave} from './bishop_wave.js';
+import {beginEntry,advanceEntry} from './trinity_scene.js';
 import { loadVerdict } from './verdict_rig.js';
 import { drawSquad } from './inquisitor_squad.js';
 import { spawnVerdict, drawWaveVerdict } from './verdict_wave.js';
@@ -34,7 +39,7 @@ const SPELL_MAP = Object.fromEntries(SPELLS.map((s) => [s.id, s]));
 const SYM_MAP = Object.fromEntries([...REGULAR_SYMBOLS, TRAP_SYMBOL].map((s) => [s.id, s]));
 const KANJI_MAP = Object.fromEntries(RAGE_KANJI.map((k) => [k.id, k]));
 
-class ArcaneTouchGame {
+export class ArcaneTouchGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.ctx = this.canvas.getContext('2d');
@@ -43,6 +48,7 @@ class ArcaneTouchGame {
     this.sprites = new SpriteBank();
     this.animation = new CharacterAnimation(this.sprites);
     this.reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    loadCommander().then(rig=>{this.commanderRig=rig;}).catch(error=>console.warn('MK-IV unavailable',error));
     loadBishop().then(rig=>{this.bishopRig=rig;}).catch(error=>console.warn('MK-III unavailable',error));
     loadVerdict().then(rig=>{this.verdictRig=rig;})
       .catch(error=>console.warn('MK-II unavailable, using normal spawn',error));
@@ -233,11 +239,14 @@ class ArcaneTouchGame {
     const r = this.run;
     this.animation.reset();
     r.wave = num;
+    resetLegacy(r);
     r.purifier = null;
     r.verdict = null;
     r.squad = null;
     r.trinity=null;
-    r.formation=formationFor(num,r.nextElite);
+    r.commander=null;
+    r.awaitCourt=imperialWave(num);
+    r.formation=r.awaitCourt?null:formationFor(num,r.nextElite);
     r.rigWait=0;
     r.enemies = []; r.falling = []; r.hazards = []; r.ultimates = []; r.boss = null;
     r.waveSpawned = 0; r.waveClearDelay = 0; r.spawnTimer = 0.6;
@@ -255,12 +264,12 @@ class ArcaneTouchGame {
     }
 
     const isBoss = num % 5 === 0;
-    if (isBoss) { r.waveQuota = 0; if(!r.formation)spawnBoss(this); }
+    if (isBoss) { r.waveQuota = 0; if(!r.awaitCourt&&!r.formation)spawnBoss(this); }
     else { r.waveQuota = 7 + num * 3 + (r.nextElite ? 5 : 0); }
 
-    this.vfx.floatText(
+    if(!r.awaitCourt&&!r.formation)this.vfx.floatText(
       this.w / 2, this.h * 0.34,
-      r.formation ? 'WAVE '+num+' · '+(r.formation.length===3?'TAM VỊ':'GIÁM MỤC') : isBoss ? `⚠ BOSS WAVE ${num} ⚠` : (r.nextElite ? `★ ELITE WAVE ${num}` : `WAVE ${num}`),
+      isBoss ? `⚠ BOSS WAVE ${num} ⚠` : (r.nextElite ? `★ ELITE WAVE ${num}` : `WAVE ${num}`),
       isBoss ? '#ff7eb6' : '#ffd54f', 19
     );
     // Cổ vật Ấn Cuồng Nộ: Wave Boss đầy 100% Nộ, Wave thường +20% Nộ
@@ -400,6 +409,9 @@ class ArcaneTouchGame {
       this.sfx.unlock();
       const pos = getPos(e);
       const r = this.run;
+      if(r.awaitCourt||r.commander?.over)return;
+      if(r.commander?.entry){r.commander.skip();return;}
+      if(r.trinity?.entry){r.trinity.entry=null;return;}
       const dragon = this.guidedDragon;
       if (dragon) {
         if (!dragon.target) {
@@ -536,6 +548,8 @@ class ArcaneTouchGame {
     for (let i = 1; i < pts.length; i++) {
       strokeLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
     }
+    if(r.commander&&!r.commander.accepts(pts[0]))return;
+    if(r.commander&&strokeLen<16&&r.commander.input(this,pts,true)){this.lastTapPos=null;return;}
     if (strokeLen < 16) {
       if(r.trinity?.tap(pts[0])){
         this.lastTapPos=null;this.sfx.purifier('break');return;
@@ -559,15 +573,19 @@ class ArcaneTouchGame {
     if (this.settings.cheats.freeCastAll) SPELLS.forEach((s) => allowed.add(s.id));
     else r.equippedSpells.forEach((id) => allowed.add(id));
 
-    let id = this.recognizer.recognize(pts, allowed)?.id;
-    if (!SPELL_MAP[id] && id !== TRAP_SYMBOL.id &&
+    const expected=r.commander?.symbol;
+    const imperialHit=r.commander?.input(this,pts,false);
+
+    let id = imperialHit?expected:this.recognizer.recognize(pts, allowed)?.id;
+    if(r.commander&&!imperialHit&&!SPELL_MAP[id])r.commander.hit(null);
+    if (!imperialHit && !SPELL_MAP[id] && id !== TRAP_SYMBOL.id &&
         (r.purifier?.cores.symbol(coreSpecs[1]) === 'O' || r.verdict?.target==='O'||r.trinity?.party.some(a=>a.hp&&r.trinity.key(a)==='O'))) {
       id = readCoreStroke(this.recognizer, pts, allowed);
     }
     if (!id) { this.onDrawMiss(); return; }
     this.castAnim = 0.32;
 
-    if (SPELL_MAP[id]) {
+    if (!imperialHit && SPELL_MAP[id]) {
       const ok = tryCastSpell(this, id);
       if (!ok && r.timers.spellLock <= 0&&!r.trinity?.locked(id)) {
         this.vfx.floatText(this.w / 2, this.groundY - 52, 'Chưa đủ Mana / Đang CD', '#ff99a3', 12);
@@ -575,7 +593,7 @@ class ArcaneTouchGame {
       return;
     }
 
-    if (id === TRAP_SYMBOL.id) {
+    if (!imperialHit && id === TRAP_SYMBOL.id) {
       if (this.hasRelic('amulet_ward')) {
         r.enemies.forEach((en) => {
           for (let i = en.balloons.length - 1; i >= 0; i--) {
@@ -601,7 +619,7 @@ class ArcaneTouchGame {
       return;
     }
 
-    let hitSomething = r.purifier?.drawHit(this, id, this.purifierSequence) || false;
+    let hitSomething = imperialHit || r.purifier?.drawHit(this, id, this.purifierSequence) || false;
     if(r.verdict?.drawHit(this,id,this.verdictRound))hitSomething=true;
     if(r.trinity?.hit(id)){hitSomething=true;this.sfx.pop(r.combo+3);}
     if (r.boss && (r.boss.combo[r.boss.comboIdx] === id || r.boss.petrified > 0)) {
@@ -641,6 +659,7 @@ class ArcaneTouchGame {
     }
 
     if (hitSomething) {
+      const beforeCombo=r.combo;
       r.combo += Math.max(1, hitCount);
       r.streak += Math.max(1, hitCount);
       r.missShieldUsed = false;
@@ -654,6 +673,7 @@ class ArcaneTouchGame {
         }
       }
 
+      legacyHit(this,beforeCombo);
       this.triggerSymbolEnchant(id);
       const swLv = this.cardCount('swift_pulse');
       if (swLv > 0 && dur < 0.35) this.pushAllEnemiesUp(18 * swLv, '#5eead4');
@@ -864,7 +884,7 @@ class ArcaneTouchGame {
   }
 
   explodeRadius(cx, cy, radius, source = 'chain') {
-    const team=this.run.trinity;
+    const team=this.run.commander||this.run.trinity;
     if(source==='spell'&&team?.near(cx,cy,radius))team.magic(this);
     const v=this.run.verdict;
     if(source==='spell' && v?.active && Math.hypot(v.x-cx,v.y-cy)<=radius)v.magic(this);
@@ -897,7 +917,7 @@ class ArcaneTouchGame {
         if (m < bestMetric) { bestMetric = m; best = { en, bIdx }; }
       }
       if (!best) {
-        const p = this.run.trinity||(this.run.verdict?.drones.size ? this.run.verdict : this.run.purifier);
+        const p = this.run.commander||this.run.trinity||(this.run.verdict?.drones.size ? this.run.verdict : this.run.purifier);
         if (gunHat && p?.active && p.magicDelay <= 0) {
           this.vfx.fireGunHat(lx, ly, p.x, p.y, color);
           p.magic(this);
@@ -956,6 +976,23 @@ class ArcaneTouchGame {
     }
 
     const r = this.run;
+    if(r.awaitCourt){
+      r.rigWait+=rawDt;
+      if(this.commanderRig&&this.purifierRig&&this.verdictRig&&this.bishopRig){
+        r.commander=new Coronation(this);r.awaitCourt=false;
+      }else if(r.rigWait>=3){
+        r.awaitCourt=false;spawnBoss(this);
+      }
+      return;
+    }
+    if(r.commander?.entry){
+      r.commander.intro(this,rawDt);this.vfx.update(rawDt);return;
+    }
+    if(r.trinity?.entry){
+      advanceEntry(this,r.trinity,rawDt);
+      this.vfx.update(rawDt);
+      return;
+    }
     const rm = r.rageMode;
 
     if (r.ultBanner) {
@@ -989,6 +1026,7 @@ class ArcaneTouchGame {
     }
 
     const dt = rawDt * (this.settings.cheats.timeScale || 1) * drawScale;
+    tickLegacy(r,rawDt);
     this.animation.update(dt, r);
     this.vfx.update(rawDt);
 
@@ -1022,12 +1060,14 @@ class ArcaneTouchGame {
 
     if(r.formation){
       r.rigWait+=rawDt;
-      if(this.bishopRig&&this.purifierRig&&this.verdictRig){
+      if(this.bishopRig&&(!r.formation.includes(0)||this.purifierRig)&&(!r.formation.includes(1)||this.verdictRig)){
         r.trinity=new BishopWave(this,r.formation);
+        beginEntry(r.trinity,r.formation,this.reduceMotion);
         this.sfx.purifier('portal');
         if(r.wave===20)for(let i=0;i<2;i++)spawnEnemy(this,'knight');
         else if(r.wave%5)r.waveSpawned+=r.formation.length;
         r.formation=null;
+        return;
       }else if(r.rigWait>=5){
         r.formation=null;
         if(r.wave%5===0)spawnBoss(this);
@@ -1049,6 +1089,7 @@ class ArcaneTouchGame {
     if (this.state !== 'PLAYING') return;
     updateHazards(this, dt);
     updateUltimates(this, rawDt);
+    if(this.state==='PLAYING'&&r.commander?.step(this,r.commander.hp?dt:rawDt))r.commander=null;
     if(this.state==='PLAYING'&&r.trinity?.step(this,dt)){
       r.trinity=null;
       if(r.wave%5===0){
@@ -1079,7 +1120,7 @@ class ArcaneTouchGame {
       }
     }
 
-    if (!r.formation&&!r.trinity&&!r.boss && !r.purifier && !r.verdict && r.waveSpawned >= r.waveQuota && r.enemies.length === 0 && r.falling.length === 0) {
+    if (!r.commander&&!r.awaitCourt&&!r.formation&&!r.trinity&&!r.boss && !r.purifier && !r.verdict && r.waveSpawned >= r.waveQuota && r.enemies.length === 0 && r.falling.length === 0) {
       r.waveClearDelay += rawDt;
       if (r.waveClearDelay >= 0.65) this.onWaveCleared();
     }
@@ -1089,6 +1130,7 @@ class ArcaneTouchGame {
 
   damageCastle(amount=1) {
     const r = this.run;
+    if(amount>0&&intercept(this))return;
     r.hp=Math.max(0,r.hp-amount); r.combo = 0; r.streak = 0;
     this.sfx.hurt(); this.vibrate([80, 40, 120]);
     this.vfx.addShake(14); this.vfx.addFlash('#ff4d6d', 0.45);
@@ -1138,7 +1180,8 @@ class ArcaneTouchGame {
 
     const rewardRelic = r.wave % 5 === 0 || r.nextElite;
     r.nextElite = false;
-    if (rewardRelic) this.ui.openRelicModal(() => this.ui.openCardDraft());
+    if(r.imperialVictory)this.ui.openLegacyModal();
+    else if (rewardRelic) this.ui.openRelicModal(() => this.ui.openCardDraft());
     else this.ui.openCardDraft();
   }
 
@@ -1179,6 +1222,13 @@ class ArcaneTouchGame {
       this.vfx.drawSky(ctx, w, h, this.groundY, r ? r.wave : 1, Boolean(r?.boss), this.time);
     }
 
+    if(r?.trinity?.link?.id==='purge'){
+      const intensity=Math.min(1,(r.trinity.age-r.trinity.link.at)/3);
+      const sky=ctx.createLinearGradient(0,0,0,this.groundY);
+      sky.addColorStop(0,'rgba(84,16,118,'+.65*intensity+')');
+      sky.addColorStop(1,'rgba(255,113,25,'+.38*intensity+')');
+      ctx.fillStyle=sky;ctx.fillRect(0,0,w,this.groundY);
+    }
     const shrine = r?.ultimates.find(u => u.type === 'ult_shrine');
     if (shrine) drawShrineSky(ctx, w, this.groundY, shrine.life);
     if (r?.timers.blizzard > 0) this.vfx.drawBlizzard(ctx, w, this.groundY, r.timers.blizzard);
@@ -1212,6 +1262,7 @@ class ArcaneTouchGame {
       drawHazardsUnder(this, ctx);
       drawUltimatesUnder(this, ctx);
 
+      if(!r.boss&&!r.trinity&&!r.commander)drawLegacy(this,ctx);
       for (const en of r.enemies) drawEnemy(this, ctx, en);
 
       this.animation.drawFragments(ctx);
@@ -1221,12 +1272,15 @@ class ArcaneTouchGame {
       }
 
       if (r.boss) drawBoss(this, ctx, r.boss);
+      if (r.commander) drawCoronation(this,ctx,r.commander);
       if (r.trinity) drawBishopWave(this,ctx,r.trinity);
       if (r.squad) drawSquad(this,ctx);
       if (r.verdict) drawWaveVerdict(this, ctx, r.verdict);
       if (r.purifier) drawWavePurifier(this, ctx, r.purifier);
+      if(r.boss||r.trinity||r.commander)drawLegacy(this,ctx);
       drawHazardsOver(this, ctx);
       drawUltimatesOver(this, ctx);
+
 
       this.drawRageBar(ctx);
       if (r.fireWall > 0) this.vfx.drawFireCharges(ctx, 120, this.groundY - 16, r.fireWall);
@@ -1715,4 +1769,4 @@ drawFortressAndWizard(ctx) {
   }
 }
 
-new ArcaneTouchGame();
+if(typeof document!=='undefined')new ArcaneTouchGame();

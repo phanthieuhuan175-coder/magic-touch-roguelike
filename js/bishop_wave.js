@@ -2,6 +2,7 @@ import {BishopTrial} from './bishop.js';
 import {drawProtocol,drawSeals,satellite} from './bishop_fx.js';
 import {drawTeam} from './trinity_rig.js';
 import {SPELLS} from './config.js';
+import {entrance,aftermath} from './trinity_scene.js';
 
 const symbols={gt:'>',lt:'<',V:'V',caret:'∧',h:'—',v:'|',Z:'Z',O:'O'};
 const names={seal:'Phong ấn',distort:'Nhiễu',sanctuary:'Thánh vực',repair:'Sửa giáp',strike:'Phán quyết'};
@@ -22,6 +23,8 @@ export class BishopWave extends BishopTrial{
     const r=game.run;
     this.equipped=r.equippedSpells;
     this.count=members.length;
+    if(r.wave===20)this.ritual=3.6;
+    this.fallen=[];
     this.party.forEach((a,i)=>{if(!members.includes(i))a.hp=0;});
     if(game.hasCard('dark_pact'))this.bishop.keys=['h','V','v','caret'];
     this.team={knight:game.purifierRig,marksman:game.verdictRig,targets:[]};
@@ -40,6 +43,11 @@ export class BishopWave extends BishopTrial{
     this.left=180*(1-this.scale);
   }
   get active(){return this.party.some(a=>a.hp);}
+  damage(a){
+    const hit=super.damage(a);
+    if(hit&&!a.hp)this.fallen[this.party.indexOf(a)]=this.age;
+    return hit;
+  }
   near(x,y,radius){
     return this.party.some((a,i)=>a.hp&&Math.hypot(x-this.left-[86,274,180][i]*this.scale,y-this.top-(i===2?125:277)*this.scale)<=radius);
   }
@@ -98,10 +106,10 @@ export class BishopWave extends BishopTrial{
         r.score+=score;
         const gold=game.addGold(30*units+(this.count===3?40:0));
         game.sfx.coin();
-        game.vfx.floatText(180,this.y-50,'+'+score+' điểm · +'+gold+' vàng','#ffe294',16);
+        this.reward='+'+score+' điểm · +'+gold+' vàng';
       }
       this.tail+=dt;
-      return this.tail>=(this.effect.type==='will'?Math.max(.65,2.45-this.age+this.effect.at):.65);
+      return this.tail>=Math.max(1.45,this.effect.type==='will'?2.45-this.age+this.effect.at:0);
     }
     const frozen=Math.min(this.freeze,dt);
     this.freeze-=frozen;
@@ -123,11 +131,13 @@ export class BishopWave extends BishopTrial{
 export function drawBishopWave(game,c,f){
   f.layout(game);
   c.save();c.translate(f.left,f.top);c.scale(f.scale,f.scale);
+  if(f.entry){entrance(game,c,f);c.restore();return;}
   const p=f.link||f.flash,dt=p?f.age-p.at+f.tail:Infinity;
   const visible=f.link||dt<1.35,t=visible?dt+(f.link?0:3):0;
   if(visible)drawProtocol(c,p,t);
   drawSeals(c,f);
   drawTeam(c,f.team,game.bishopRig,f,visible?p:null,t,f.age-f.effect.at+f.tail,false,game.reduceMotion);
+  aftermath(game,c,f);
   const label=(s,x,y,color='#fff',size=13)=>{
     c.font='bold '+size+'px system-ui';c.textAlign='center';c.lineWidth=4;c.strokeStyle='#0a0a20';
     c.strokeText(s,x,y,350);c.fillStyle=color;c.fillText(s,x,y,350);
